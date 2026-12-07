@@ -59,6 +59,8 @@ class PaymentControllerTests {
     jdbcTemplate.update("DELETE FROM shopflow.payments");
     jdbcTemplate.update("DELETE FROM shopflow.order_items");
     jdbcTemplate.update("DELETE FROM shopflow.orders");
+    jdbcTemplate.update("DELETE FROM shopflow.size_inventory_items");
+    jdbcTemplate.update("DELETE FROM shopflow.product_sizes");
     jdbcTemplate.update("DELETE FROM shopflow.inventory_items");
     jdbcTemplate.update("DELETE FROM shopflow.products");
   }
@@ -411,6 +413,46 @@ class PaymentControllerTests {
                 productId,
                 orderId))
         .isEqualTo(quantity);
+  }
+
+  @Test
+  void releasesSizedStockOnFailedPayment() throws Exception {
+    long productId = insertProduct("Sweater", "450000");
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.product_sizes (product_id, label, sort_order) VALUES (?, 'XL', 1)",
+        productId);
+    long sizeId =
+        jdbcTemplate.queryForObject("SELECT MAX(id) FROM shopflow.product_sizes", Long.class);
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.size_inventory_items (size_id, on_hand_stock, reserved_stock) VALUES (?, 5, 2)",
+        sizeId);
+    long orderId = insertOrder("PENDING_PAYMENT", "900000");
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.order_items (order_id, product_id, size_id, size_label, product_name, unit_price, quantity) VALUES (?, ?, ?, 'XL', 'Sweater', 450000, 2)",
+        orderId,
+        productId,
+        sizeId);
+
+    mockMvc
+        .perform(
+            post("/orders/{orderRef}/payments", orderRef(orderId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"result\":\"FAILED\",\"failureReason\":\"Insufficient funds\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.orderStatus").value("PAYMENT_FAILED"));
+
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT reserved_stock FROM shopflow.size_inventory_items WHERE size_id = ?",
+                Integer.class,
+                sizeId))
+        .isEqualTo(0);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT size_id FROM shopflow.stock_movements WHERE reference_id = ? AND type = 'PAYMENT_FAILED_RELEASE'",
+                Long.class,
+                orderId))
+        .isEqualTo(sizeId);
   }
 
   private int countRows(String table) {

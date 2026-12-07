@@ -65,15 +65,17 @@ public class DeliveryRepository {
   public List<DeliveryItemResponse> items(Long orderId) {
     return jdbcTemplate.query(
         """
-        SELECT product_id, product_name, SUM(quantity) AS quantity
+        SELECT product_id, size_id, size_label, product_name, SUM(quantity) AS quantity
         FROM shopflow.order_items
         WHERE order_id = ?
-        GROUP BY product_id, product_name
-        ORDER BY product_id
+        GROUP BY product_id, size_id, size_label, product_name
+        ORDER BY product_id, size_id
         """,
         (resultSet, rowNumber) ->
             new DeliveryItemResponse(
                 resultSet.getLong("product_id"),
+                resultSet.getObject("size_id", Long.class),
+                resultSet.getString("size_label"),
                 resultSet.getString("product_name"),
                 resultSet.getInt("quantity")),
         orderId);
@@ -106,9 +108,10 @@ public class DeliveryRepository {
           var statement =
               connection.prepareStatement(
                   """
-          SELECT order_id, product_id, product_name, SUM(quantity) AS quantity
+          SELECT order_id, product_id, size_id, size_label, product_name, SUM(quantity) AS quantity
           FROM shopflow.order_items WHERE order_id = ANY (?)
-          GROUP BY order_id, product_id, product_name ORDER BY order_id, product_id
+          GROUP BY order_id, product_id, size_id, size_label, product_name
+          ORDER BY order_id, product_id, size_id
           """);
           statement.setArray(1, connection.createArrayOf("bigint", ids.toArray()));
           return statement;
@@ -120,6 +123,8 @@ public class DeliveryRepository {
                     .add(
                         new DeliveryItemResponse(
                             rs.getLong("product_id"),
+                            rs.getObject("size_id", Long.class),
+                            rs.getString("size_label"),
                             rs.getString("product_name"),
                             rs.getInt("quantity"))));
     return result;
@@ -192,6 +197,21 @@ public class DeliveryRepository {
   }
 
   public int completeInventory(DeliveryItemResponse item) {
+    if (item.sizeId() != null) {
+      return jdbcTemplate.update(
+          """
+          UPDATE shopflow.size_inventory_items
+          SET on_hand_stock = on_hand_stock - ?,
+              reserved_stock = reserved_stock - ?,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE size_id = ? AND on_hand_stock >= ? AND reserved_stock >= ?
+          """,
+          item.quantity(),
+          item.quantity(),
+          item.sizeId(),
+          item.quantity(),
+          item.quantity());
+    }
     return jdbcTemplate.update(
         """
               UPDATE shopflow.inventory_items
@@ -211,10 +231,11 @@ public class DeliveryRepository {
     jdbcTemplate.update(
         """
           INSERT INTO shopflow.stock_movements
-              (product_id, type, quantity, reference_type, reference_id)
-          VALUES (?, 'DELIVERY_COMPLETED', ?, 'ORDER', ?)
+              (product_id, size_id, type, quantity, reference_type, reference_id)
+          VALUES (?, ?, 'DELIVERY_COMPLETED', ?, 'ORDER', ?)
           """,
         item.productId(),
+        item.sizeId(),
         -item.quantity(),
         orderId);
   }

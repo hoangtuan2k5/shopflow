@@ -4,7 +4,7 @@ import dev.hoangtuan.shopflow.dto.catalog.ProductDto;
 import dev.hoangtuan.shopflow.dto.chat.ChatRequest;
 import dev.hoangtuan.shopflow.dto.chat.ChatResponse;
 import dev.hoangtuan.shopflow.exception.chat.ChatUnavailableException;
-import dev.hoangtuan.shopflow.integration.ai.GemmaClient;
+import dev.hoangtuan.shopflow.integration.ai.NineRouterClient;
 import dev.hoangtuan.shopflow.model.chat.ModelReply;
 import java.time.Duration;
 import java.util.function.Function;
@@ -23,32 +23,29 @@ import org.springframework.stereotype.Service;
 public class ChatService {
   private final CatalogSearch search;
   private final CatalogReader catalog;
-  private final GemmaClient gemma;
+  private final NineRouterClient router;
   private final ChatQuotaGuard quota;
   private final String primary;
-  private final String fallback;
   private final double scoreFloor;
 
   public ChatService(
       CatalogSearch search,
       CatalogReader catalog,
-      GemmaClient gemma,
+      NineRouterClient router,
       ChatQuotaGuard quota,
       @Value("${shopflow.chat.model}") String primary,
-      @Value("${shopflow.chat.fallback-model}") String fallback,
       @Value("${shopflow.chat.score-floor}") double scoreFloor) {
     this.search = search;
     this.catalog = catalog;
-    this.gemma = gemma;
+    this.router = router;
     this.quota = quota;
     this.primary = primary;
-    this.fallback = fallback;
     this.scoreFloor = scoreFloor;
   }
 
   public ChatResponse send(ChatRequest request) {
     long deadline = System.nanoTime() + Duration.ofSeconds(18).toNanos();
-    gemma.requireKey();
+    router.requireKey();
     quota.take();
     var matches = search.search(request.question());
     var ids =
@@ -58,14 +55,7 @@ public class ChatService {
             .toList();
     var candidates = catalog.findActiveByIds(ids);
     quota.take();
-    ModelReply answer;
-    try {
-      answer = gemma.generate(primary, request, candidates, remaining(deadline, 6));
-    } catch (ChatUnavailableException e) {
-      var time = remaining(deadline, 10);
-      quota.take();
-      answer = gemma.generate(fallback, request, candidates, time);
-    }
+    ModelReply answer = router.generate(primary, request, candidates, remaining(deadline, 15));
     var allowed = candidates.stream().map(ProductDto.Detail::id).collect(Collectors.toSet());
     var chosen =
         answer.productIds().stream().filter(allowed::contains).distinct().limit(3).toList();

@@ -358,10 +358,15 @@ function isDeliveryErrorDetails(value: unknown): value is DeliveryErrorDetails {
                 <dd class="mt-1 space-y-1 text-sm">
                   <span
                     v-for="item in order.items"
-                    :key="item.productId"
+                    :key="`${item.productId}:${item.sizeId ?? 'unsized'}`"
                     class="flex justify-between gap-3"
                   >
-                    <span class="truncate">{{ item.productName }}</span>
+                    <span class="truncate">
+                      {{ item.productName }}
+                      <span v-if="item.sizeLabel" class="text-xs text-muted-foreground">
+                        ({{ item.sizeLabel }})
+                      </span>
+                    </span>
                     <span class="shrink-0 font-semibold tabular-nums">× {{ item.quantity }}</span>
                   </span>
                 </dd>

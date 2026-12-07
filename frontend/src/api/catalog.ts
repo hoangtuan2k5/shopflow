@@ -11,8 +11,16 @@ export interface ProductListItem {
   stockStatus: StockStatus
 }
 
+export interface ProductSize {
+  id: number
+  label: string
+  availableQuantity: number
+}
+
 export interface ProductDetail extends ProductListItem {
   description: string | null
+  sizes?: ProductSize[]
+  relatedProducts?: ProductListItem[]
 }
 
 export interface ProductPage {
@@ -39,8 +47,14 @@ export async function getProducts(
 
 export async function getProductById(id: number) {
   const product = await request<ProductDetail>({ method: 'GET', url: `/products/${id}` })
+  const validated = validateProductPrice(product)
 
-  return validateProductPrice(product)
+  return {
+    ...validated,
+    ...(Array.isArray(validated.relatedProducts)
+      ? { relatedProducts: validated.relatedProducts.map(validateProductPrice) }
+      : {}),
+  }
 }
 
 export function uploadProductImage(id: number, file: File) {

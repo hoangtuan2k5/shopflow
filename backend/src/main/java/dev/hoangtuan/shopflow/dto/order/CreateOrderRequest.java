@@ -34,5 +34,10 @@ public record CreateOrderRequest(
       @Size(max = 100) String district,
       @NotBlank @Size(max = 100) String city) {}
 
-  public record Item(@NotNull Long productId, @NotNull @Positive Integer quantity) {}
+  public record Item(
+      @NotNull Long productId, @Positive Long sizeId, @NotNull @Positive Integer quantity) {
+    public Item(Long productId, Integer quantity) {
+      this(productId, null, quantity);
+    }
+  }
 }

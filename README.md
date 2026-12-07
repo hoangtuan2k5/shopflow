@@ -229,24 +229,18 @@ Chi tiết ở [deployment](docs/deployment.md#catalog-vector-index-sf-75).
 ### Chat tư vấn sản phẩm (SF-76)
 
 Sau khi index catalog bằng SF-75, mở nút **Tư vấn sản phẩm** trên storefront.
-Guest không cần đăng nhập; trình duyệt vẫn gửi cookie/token CSRF qua HTTP client
-hiện có. Backend dùng `GEMINI_API_KEY`, không gửi key xuống frontend.
+Guest không cần đăng nhập; trình duyệt vẫn gửi cookie/token CSRF. Backend dùng
+`NINE_ROUTER_API_KEY` để gọi model `nim/nvidia/nemotron-3-ultra-550b-a55b`
+qua 9Router; đặt khóa trong môi trường backend, không đưa vào frontend. Gemini
+vẫn dùng `GEMINI_API_KEY` cho embedding tìm kiếm. Sau khi cập nhật danh mục,
+chạy lại `POST /catalog-index` để chỉ mục phản ánh dữ liệu mới.
 
-Model chính `gemma-4-31b-it`, một fallback `gemma-4-26b-a4b-it`; cả hai dùng
-Minimal thinking và temperature 0.2. Embedding giữ `gemini-embedding-2` 768 chiều.
-Giá/tồn kho của thẻ gợi ý đọc lại từ PostgreSQL; điểm tương đồng không bảo đảm
-màng lọc lắp vừa mọi model gần tên. Thiếu dữ liệu thì trợ lý cần hỏi thêm.
-
-Hội thoại chỉ ở bộ nhớ component, tải lại trang sẽ mất. Quota mặc định 500 lượt
-gọi AI/ngày cho chat, gồm embedding và từng model attempt; reset khi backend
-khởi động lại. Đây không phải giới hạn thanh toán bền vững. Cấu hình model,
-fallback, quota và score floor ở `shopflow.chat.*` trong `application.yaml`.
-
-Model lỗi/hết quota upstream có thể làm cả hai nhánh thất bại; UI có thông báo
-và thử lại thủ công. Không streaming, upload ảnh hoặc tự tìm Google. Xem
-[contract](docs/api-product-advisory-chat-spec.md), [QA](docs/qa-product-advisory-chat.md)
-và [ảnh mobile](docs/qa/sf-76/chat-390.png). Persona trong prompt do chủ repo
-chọn; cấu hình suy luận thực tế là Gemma của Google.
+Giá và tồn kho của thẻ gợi ý đọc từ PostgreSQL. Dữ liệu sản phẩm minh họa không
+xác nhận thông số hoặc tính tương thích thực tế. Quota mặc định 500 lượt gọi AI
+mỗi ngày, tính cả embedding và model; bộ đếm reset khi backend khởi động lại.
+Không có model dự phòng; khi 9Router không khả dụng, UI cho phép thử lại.
+Xem [contract](docs/api-product-advisory-chat-spec.md) và
+[deployment](docs/deployment.md#product-advisory-chat-sf-76).
 
 ### Backend
 
@@ -291,6 +285,7 @@ Mặc định FE chạy ở `http://localhost:5173` và gọi tới backend qua 
 | `RESEND_API_KEY` | Rỗng | Key gửi thư Resend; thiếu thì phần gửi email không khả dụng, catalog/demo login vẫn hoạt động. |
 | `OTP_HMAC_SECRET` | Rỗng | Secret Base64 độc lập, ít nhất 32 byte ngẫu nhiên; thiếu thì phát hành/xác minh OTP trả 503. |
 | `MAIL_FROM` | Rỗng | Sender đã xác minh, ví dụ `ShopFlow <shopflow@hoangtuan.dev>`. |
+| `NINE_ROUTER_API_KEY` | Rỗng | Khóa 9Router cho model tư vấn; thiếu key thì chat trả 503. |
 | `GEMINI_API_KEY` | Rỗng | Key AI Studio cho Gemini Embedding 2; thiếu key thì API index/search trả 503. |
 | `QDRANT_URL` | `http://localhost:6333` | Local backend trên host; production dùng `http://qdrant:6333` trong Docker. |
 | `QDRANT_API_KEY` | Rỗng | Local có thể bỏ trống; production bắt buộc có key riêng. |

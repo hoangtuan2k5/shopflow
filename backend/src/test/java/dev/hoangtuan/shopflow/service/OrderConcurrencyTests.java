@@ -22,7 +22,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
@@ -44,8 +46,100 @@ class OrderConcurrencyTests {
     jdbcTemplate.update("DELETE FROM shopflow.payments");
     jdbcTemplate.update("DELETE FROM shopflow.order_items");
     jdbcTemplate.update("DELETE FROM shopflow.orders");
+    jdbcTemplate.update("DELETE FROM shopflow.size_inventory_items");
+    jdbcTemplate.update("DELETE FROM shopflow.product_sizes");
     jdbcTemplate.update("DELETE FROM shopflow.inventory_items");
     jdbcTemplate.update("DELETE FROM shopflow.products");
+  }
+
+  @Test
+  void onlyOneConcurrentOrderCanReserveTheLastUnitOfASize() throws Exception {
+    long productId = insertProduct("Sized shirt", "100000");
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.product_sizes (product_id, label) VALUES (?, 'M')", productId);
+    long sizeId =
+        jdbcTemplate.queryForObject("SELECT MAX(id) FROM shopflow.product_sizes", Long.class);
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.size_inventory_items (size_id, on_hand_stock, reserved_stock) VALUES (?, 1, 0)",
+        sizeId);
+    CreateOrderRequest request =
+        new CreateOrderRequest(
+            new CreateOrderRequest.Customer("Guest", "guest@example.com", "0900000000"),
+            new CreateOrderRequest.ShippingAddress(
+                "Guest", "0900000000", "1 Main Street", "District 1", "Ho Chi Minh"),
+            "CARD",
+            List.of(new CreateOrderRequest.Item(productId, sizeId, 1)));
+    CyclicBarrier start = new CyclicBarrier(2);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    try {
+      Future<OrderResponse> first = submit(executor, start, request, 1L);
+      Future<OrderResponse> second = submit(executor, start, request, 3L);
+      int successes = 0;
+      int insufficient = 0;
+      for (Future<OrderResponse> result : List.of(first, second)) {
+        try {
+          result.get(15, TimeUnit.SECONDS);
+          successes++;
+        } catch (ExecutionException exception) {
+          assertThat(exception.getCause()).isInstanceOf(OrderValidationException.class);
+          OrderValidationException validation = (OrderValidationException) exception.getCause();
+          assertThat(validation.getInsufficientItems())
+              .containsExactly(new InsufficientStock(productId, sizeId, 1, 0));
+          insufficient++;
+        }
+      }
+      assertThat(successes).isEqualTo(1);
+      assertThat(insufficient).isEqualTo(1);
+      assertThat(
+              jdbcTemplate.queryForObject(
+                  "SELECT reserved_stock FROM shopflow.size_inventory_items WHERE size_id = ?",
+                  Integer.class,
+                  sizeId))
+          .isEqualTo(1);
+    } finally {
+      executor.shutdownNow();
+      assertThat(executor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+    }
+  }
+
+  @Test
+  void devSizedSeedDoesNotResetStockOrConvertExistingUnsizedInventory() {
+    long oldProduct = insertProduct("[DEV] Áo thun cơ bản", "199000");
+    insertInventory(oldProduct, 7, 2);
+    runSizedSeed();
+    Long sizeId =
+        jdbcTemplate.queryForObject(
+            "SELECT s.id FROM shopflow.product_sizes s JOIN shopflow.products p ON p.id = s.product_id "
+                + "WHERE p.name = '[DEV] Áo polo cổ bẻ' AND s.label = 'M'",
+            Long.class);
+    jdbcTemplate.update(
+        "UPDATE shopflow.size_inventory_items SET on_hand_stock = 3 WHERE size_id = ?", sizeId);
+    runSizedSeed();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopflow.product_sizes WHERE product_id = ?",
+                Integer.class,
+                oldProduct))
+        .isZero();
+    assertThat(onHandStock(oldProduct)).isEqualTo(7);
+    assertThat(reservedStock(oldProduct)).isEqualTo(2);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT on_hand_stock FROM shopflow.size_inventory_items WHERE size_id = ?",
+                Integer.class,
+                sizeId))
+        .isEqualTo(3);
+  }
+
+  private void runSizedSeed() {
+    jdbcTemplate.execute(
+        (org.springframework.jdbc.core.ConnectionCallback<Void>)
+            connection -> {
+              connection.setSchema("shopflow");
+              ScriptUtils.executeSqlScript(
+                  connection, new ClassPathResource("db/dev/R__seed_sized_catalog.sql"));
+              return null;
+            });
   }
 
   @Test

@@ -54,6 +54,8 @@ class ReturnControllerTests {
     jdbcTemplate.update("DELETE FROM shopflow.payments");
     jdbcTemplate.update("DELETE FROM shopflow.order_items");
     jdbcTemplate.update("DELETE FROM shopflow.orders");
+    jdbcTemplate.update("DELETE FROM shopflow.size_inventory_items");
+    jdbcTemplate.update("DELETE FROM shopflow.product_sizes");
     jdbcTemplate.update("DELETE FROM shopflow.inventory_items");
     jdbcTemplate.update("DELETE FROM shopflow.products");
   }
@@ -386,6 +388,70 @@ class ReturnControllerTests {
         "SELECT reference_id FROM shopflow.stock_movements WHERE product_id = ?",
         Long.class,
         productId);
+  }
+
+  @Test
+  void restocksSizedOrderItemIntoSizeInventory() throws Exception {
+    long productId = insertProduct("Sneakers");
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.product_sizes (product_id, label, sort_order) VALUES (?, '42', 1)",
+        productId);
+    long sizeId =
+        jdbcTemplate.queryForObject("SELECT MAX(id) FROM shopflow.product_sizes", Long.class);
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.size_inventory_items (size_id, on_hand_stock, reserved_stock) VALUES (?, 3, 0)",
+        sizeId);
+    long orderId = insertOrder("PAID", "DELIVERED");
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.order_items (order_id, product_id, size_id, size_label, product_name, unit_price, quantity) VALUES (?, ?, ?, '42', 'Sneakers', 900000, 2)",
+        orderId,
+        productId,
+        sizeId);
+    long orderItemId =
+        jdbcTemplate.queryForObject("SELECT MAX(id) FROM shopflow.order_items", Long.class);
+
+    String responseJson =
+        createReturn(orderId, "Wrong size", orderItemId, 2)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.items[0].sizeId").value(sizeId))
+            .andExpect(jsonPath("$.items[0].sizeLabel").value("42"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long returnId =
+        tools.jackson.databind.json.JsonMapper.builder()
+            .build()
+            .readTree(responseJson)
+            .get("id")
+            .asLong();
+
+    mockMvc
+        .perform(
+            patch("/returns/{returnId}", returnId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"toStatus\":\"APPROVED\",\"restockable\":true}"))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            patch("/returns/{returnId}", returnId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"toStatus\":\"RESTOCKED\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RESTOCKED"));
+
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT on_hand_stock FROM shopflow.size_inventory_items WHERE size_id = ?",
+                Integer.class,
+                sizeId))
+        .isEqualTo(5);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT size_id FROM shopflow.stock_movements WHERE reference_id = ? AND type = 'RETURN_RESTOCK'",
+                Long.class,
+                returnId))
+        .isEqualTo(sizeId);
   }
 
   private String movementCreatedBy(long productId) {

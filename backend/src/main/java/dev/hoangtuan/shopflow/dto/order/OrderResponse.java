@@ -27,6 +27,8 @@ public record OrderResponse(
 
   public record Item(
       Long productId,
+      Long sizeId,
+      String sizeLabel,
       String productName,
       BigDecimal unitPrice,
       int quantity,

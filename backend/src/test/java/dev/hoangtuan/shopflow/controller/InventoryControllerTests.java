@@ -51,6 +51,8 @@ class InventoryControllerTests {
     jdbcTemplate.update("DELETE FROM shopflow.payments");
     jdbcTemplate.update("DELETE FROM shopflow.order_items");
     jdbcTemplate.update("DELETE FROM shopflow.orders");
+    jdbcTemplate.update("DELETE FROM shopflow.size_inventory_items");
+    jdbcTemplate.update("DELETE FROM shopflow.product_sizes");
     jdbcTemplate.update("DELETE FROM shopflow.inventory_items");
     jdbcTemplate.update("DELETE FROM shopflow.products");
   }
@@ -345,6 +347,62 @@ class InventoryControllerTests {
   private int inventoryCount() {
     return jdbcTemplate.queryForObject(
         "SELECT COUNT(*) FROM shopflow.inventory_items", Integer.class);
+  }
+
+  @Test
+  void listsAndAdjustsSizedProductInventory() throws Exception {
+    long shirtId = insertProduct("T-Shirt", true);
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.product_sizes (product_id, label, sort_order) VALUES (?, 'S', 1)",
+        shirtId);
+    long sizeS =
+        jdbcTemplate.queryForObject("SELECT MAX(id) FROM shopflow.product_sizes", Long.class);
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.product_sizes (product_id, label, sort_order) VALUES (?, 'M', 2)",
+        shirtId);
+    long sizeM =
+        jdbcTemplate.queryForObject("SELECT MAX(id) FROM shopflow.product_sizes", Long.class);
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.size_inventory_items (size_id, on_hand_stock, reserved_stock) VALUES (?, 5, 1)",
+        sizeS);
+
+    mockMvc
+        .perform(get("/inventory"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(2))
+        .andExpect(jsonPath("$[0].productId").value(shirtId))
+        .andExpect(jsonPath("$[0].sizeId").value(sizeS))
+        .andExpect(jsonPath("$[0].sizeLabel").value("S"))
+        .andExpect(jsonPath("$[0].availableStock").value(4))
+        .andExpect(jsonPath("$[1].sizeId").value(sizeM))
+        .andExpect(jsonPath("$[1].sizeLabel").value("M"))
+        .andExpect(jsonPath("$[1].availableStock").value(0));
+
+    // Missing sizeId on sized product -> 400
+    mockMvc
+        .perform(
+            post("/inventory/{productId}/adjustments", shirtId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"delta\":2,\"reason\":\"Recount\"}"))
+        .andExpect(status().isBadRequest());
+
+    // Valid size adjustment
+    mockMvc
+        .perform(
+            post("/inventory/{productId}/adjustments", shirtId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"delta\":3,\"reason\":\"Recount M\",\"sizeId\":%d}".formatted(sizeM)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.sizeId").value(sizeM))
+        .andExpect(jsonPath("$.sizeLabel").value("M"))
+        .andExpect(jsonPath("$.onHandStock").value(3));
+
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT size_id FROM shopflow.stock_movements WHERE product_id = ?",
+                Long.class,
+                shirtId))
+        .isEqualTo(sizeM);
   }
 
   private int movementCount() {

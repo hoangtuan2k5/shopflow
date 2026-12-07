@@ -63,7 +63,10 @@ public class OrderErrorHandler {
         .map(
             item ->
                 new InsufficientItem(
-                    item.productId(), item.requestedQuantity(), item.availableQuantity()))
+                    item.productId(),
+                    item.sizeId(),
+                    item.requestedQuantity(),
+                    item.availableQuantity()))
         .toList();
   }
 
@@ -74,5 +77,6 @@ public class OrderErrorHandler {
       List<InsufficientItem> insufficientItems,
       Map<String, String> fieldErrors) {}
 
-  private record InsufficientItem(Long productId, int requestedQuantity, int availableStock) {}
+  private record InsufficientItem(
+      Long productId, Long sizeId, int requestedQuantity, int availableStock) {}
 }

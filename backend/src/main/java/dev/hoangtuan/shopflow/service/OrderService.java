@@ -48,21 +48,25 @@ public class OrderService {
 
     List<StockRequest> stockRequests =
         request.items().stream()
-            .map(item -> new StockRequest(item.productId(), item.quantity()))
+            .map(item -> new StockRequest(item.productId(), item.sizeId(), item.quantity()))
             .toList();
     StockValidationResult validation = stockReservationService.lockAndValidate(stockRequests);
     if (!validation.isValid()) {
-      String message =
-          validation.unavailableProductIds().isEmpty()
-              ? "Insufficient stock"
-              : "Product not available";
+      String message;
+      if (!validation.unavailableProductIds().isEmpty()) {
+        message = "Product not available";
+      } else if (!validation.invalidSizeProductIds().isEmpty()) {
+        message = "Invalid product size";
+      } else {
+        message = "Insufficient stock";
+      }
       throw new OrderValidationException(message, validation);
     }
 
-    Map<Long, ValidatedStockItem> productsById = new HashMap<>();
+    Map<ItemKey, ValidatedStockItem> productsByKey = new HashMap<>();
     for (ValidatedStockItem item : validation.items()) {
       ensureWholeVndPrice(item);
-      productsById.put(item.productId(), item);
+      productsByKey.put(new ItemKey(item.productId(), item.sizeId()), item);
     }
 
     BigDecimal totalAmount = BigDecimal.ZERO;
@@ -83,7 +87,8 @@ public class OrderService {
             userId);
 
     for (CreateOrderRequest.Item requestItem : request.items()) {
-      ValidatedStockItem product = productsById.get(requestItem.productId());
+      ValidatedStockItem product =
+          productsByKey.get(new ItemKey(requestItem.productId(), requestItem.sizeId()));
       BigDecimal lineTotal =
           product.unitPrice().multiply(BigDecimal.valueOf(requestItem.quantity()));
       totalAmount = totalAmount.add(lineTotal);
@@ -93,6 +98,8 @@ public class OrderService {
       order.addItem(
           new OrderItem(
               product.productId(),
+              product.sizeId(),
+              product.sizeLabel(),
               product.productName(),
               product.unitPrice(),
               requestItem.quantity()));
@@ -112,7 +119,7 @@ public class OrderService {
       throw new OrderValidationException("Invalid payment method");
     }
 
-    Map<Long, Boolean> productIds = new HashMap<>();
+    Map<ItemKey, Boolean> itemKeys = new HashMap<>();
     for (CreateOrderRequest.Item item : request.items()) {
       if (item == null
           || item.productId() == null
@@ -120,11 +127,13 @@ public class OrderService {
           || item.quantity() <= 0) {
         throw new OrderValidationException("Invalid item quantity");
       }
-      if (productIds.put(item.productId(), Boolean.TRUE) != null) {
+      if (itemKeys.put(new ItemKey(item.productId(), item.sizeId()), Boolean.TRUE) != null) {
         throw new OrderValidationException("Duplicate productId in items");
       }
     }
   }
+
+  private record ItemKey(Long productId, Long sizeId) {}
 
   private void ensureWholeVndPrice(ValidatedStockItem item) {
     if (item.unitPrice().stripTrailingZeros().scale() > 0) {
@@ -139,6 +148,8 @@ public class OrderService {
                 item ->
                     new OrderResponse.Item(
                         item.getProductId(),
+                        item.getSizeId(),
+                        item.getSizeLabel(),
                         item.getProductName(),
                         item.getUnitPrice(),
                         item.getQuantity(),

@@ -4,19 +4,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useI18n } from 'vue-i18n'
 import {
   IconAlertCircle,
-  IconArrowRight,
   IconCheck,
   IconCircleCheck,
   IconCircleX,
   IconInbox,
-  IconMinus,
   IconPackage,
-  IconPlus,
   IconRefresh,
   IconSearch,
   IconShoppingCart,
   IconUserCircle,
-  IconTrash,
   IconX,
 } from '@tabler/icons-vue'
 import {
@@ -31,11 +27,11 @@ import {
   type StockStatus,
 } from '@/api'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { storeToRefs } from 'pinia'
 import { useCartStore } from '@/stores/cart'
-import type { ProductListItem } from '@/api/catalog'
+import type { ProductDetail, ProductListItem } from '@/api/catalog'
 import { useProductPages } from '@/composables/useProductPages'
 import { Button, buttonVariants } from '@/components/ui/button'
+import CartDrawer from '@/components/catalog/CartDrawer.vue'
 import ProductImage from '@/components/catalog/ProductImage.vue'
 import ProductAdvisoryChat from '@/components/catalog/ProductAdvisoryChat.vue'
 import { getAccountProfile, getDeliveryProfile } from '@/api/account'
@@ -58,7 +54,6 @@ const queryClient = useQueryClient()
 const cart = useCartStore()
 const route = useRoute()
 const router = useRouter()
-const { quantities: selectedQuantities, products: selectedProducts } = storeToRefs(cart)
 void cart.refresh()
 
 const selectedProductId = ref<number | null>(null)
@@ -168,10 +163,14 @@ const currency = new Intl.NumberFormat('vi-VN', {
 })
 
 const checkoutLines = computed(() =>
-  Object.values(selectedProducts.value).flatMap((product) => {
-    const quantity = selectedQuantities.value[product.id]
-    return quantity ? [{ product, quantity }] : []
-  }),
+  cart.lines.map((line) => ({
+    key: line.key,
+    sizeId: line.sizeId,
+    sizeLabel: line.size?.label ?? null,
+    availableQuantity: line.size?.availableQuantity ?? null,
+    product: line.product,
+    quantity: line.quantity,
+  })),
 )
 const selectedItemCount = computed(() => cart.itemCount)
 const cartTotal = computed(() =>
@@ -218,17 +217,48 @@ function visualClass(productId: number) {
   return productVisuals[Math.abs(productId) % productVisuals.length]
 }
 
-function addToCart(product: ProductListItem) {
-  cart.add(product)
-  closeProduct()
+const quickAddingProductId = ref<number | null>(null)
+
+async function addToCart(product: ProductListItem | ProductDetail) {
+  if ('sizes' in product && Array.isArray(product.sizes)) {
+    if (product.sizes.length > 0) {
+      closeProduct()
+      await router.push({ name: 'customer-product-detail', params: { id: product.id } })
+      return
+    }
+    cart.add(product)
+    closeProduct()
+    return
+  }
+
+  if (quickAddingProductId.value === product.id) return
+  quickAddingProductId.value = product.id
+  try {
+    const detail = await queryClient.fetchQuery({
+      queryKey: ['products', 'detail', product.id],
+      queryFn: () => getProductById(product.id),
+    })
+    if (Array.isArray(detail.sizes) && detail.sizes.length > 0) {
+      await router.push({ name: 'customer-product-detail', params: { id: product.id } })
+      return
+    }
+    cart.add(detail)
+    closeProduct()
+  } catch {
+    await router.push({ name: 'customer-product-detail', params: { id: product.id } })
+  } finally {
+    if (quickAddingProductId.value === product.id) {
+      quickAddingProductId.value = null
+    }
+  }
 }
 
-function updateQuantity(productId: number, quantity: number) {
-  cart.update(productId, quantity)
+function updateQuantity(productId: number, quantity: number, sizeId: number | null = null) {
+  cart.update(productId, quantity, sizeId)
 }
 
-function removeFromCart(productId: number) {
-  cart.remove(productId)
+function removeFromCart(productId: number, sizeId: number | null = null) {
+  cart.remove(productId, sizeId)
 }
 
 function goToCheckoutLogin() {
@@ -294,6 +324,7 @@ function submitOrder(values: CheckoutFormValues) {
     items: checkoutLines.value.map((line) => ({
       productId: line.product.id,
       quantity: line.quantity,
+      ...(line.sizeId !== null ? { sizeId: line.sizeId } : {}),
     })),
   }
   orderMutation.reset()
@@ -529,12 +560,11 @@ function closeProduct() {
             :key="product.id"
             class="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_5px_16px_rgba(20,37,83,0.05)] transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-[0_16px_32px_rgba(20,37,83,0.12)]"
           >
-            <button
+            <RouterLink
+              :to="{ name: 'customer-product-detail', params: { id: product.id } }"
               class="relative grid aspect-square place-items-center overflow-hidden bg-gradient-to-br sm:aspect-[4/3]"
               :class="visualClass(product.id)"
-              type="button"
               :aria-label="t('catalog.viewDetails', { name: product.name })"
-              @click="selectedProductId = product.id"
             >
               <ProductImage :src="product.imageUrl" :name="product.name">
                 <span class="absolute -right-8 -top-10 size-36 rounded-full bg-white/45" />
@@ -560,22 +590,32 @@ function closeProduct() {
                 />
                 {{ stockStatus[product.stockStatus].label }}
               </span>
-            </button>
+            </RouterLink>
             <div class="flex flex-1 flex-col p-3 sm:p-4">
-              <button
+              <RouterLink
+                :to="{ name: 'customer-product-detail', params: { id: product.id } }"
                 class="line-clamp-2 min-h-10 text-left text-sm font-bold leading-snug hover:text-primary sm:text-base"
-                type="button"
-                @click="selectedProductId = product.id"
               >
                 {{ product.name }}
-              </button>
-              <p class="mt-3 text-lg font-black tracking-tight text-primary sm:text-2xl">
-                {{ currency.format(product.price) }}
-              </p>
+              </RouterLink>
+              <div class="mt-2 flex items-baseline justify-between gap-2">
+                <p class="text-lg font-black tracking-tight text-primary sm:text-2xl">
+                  {{ currency.format(product.price) }}
+                </p>
+                <RouterLink
+                  :to="{ name: 'customer-product-detail', params: { id: product.id } }"
+                  :aria-label="t('catalog.viewDetailsPage', { name: product.name })"
+                  class="shrink-0 text-xs font-semibold text-primary hover:underline"
+                >
+                  {{ t('catalog.detailsLink') }}
+                </RouterLink>
+              </div>
               <Button
                 class="mt-3 w-full px-2 text-xs font-black sm:text-sm"
                 type="button"
-                :disabled="product.stockStatus === 'OUT_OF_STOCK'"
+                :disabled="
+                  product.stockStatus === 'OUT_OF_STOCK' || quickAddingProductId === product.id
+                "
                 @click="addToCart(product)"
               >
                 <IconShoppingCart :size="17" :stroke-width="1.8" aria-hidden="true" />
@@ -698,167 +738,38 @@ function closeProduct() {
               </DialogDescription>
             </DialogHeader>
           </div>
-          <div class="grid shrink-0 gap-5 border-t border-border p-6">
+          <div class="grid shrink-0 gap-3 border-t border-border p-6">
             <p class="text-2xl font-black text-primary">
               {{ currency.format(productQuery.data.value.price) }}
             </p>
-            <Button
-              type="button"
-              :disabled="productQuery.data.value.stockStatus === 'OUT_OF_STOCK'"
-              @click="addToCart(productQuery.data.value)"
-            >
-              <IconShoppingCart :size="18" :stroke-width="1.8" aria-hidden="true" />
-              {{
-                productQuery.data.value.stockStatus === 'OUT_OF_STOCK'
-                  ? t('catalog.stock.OUT_OF_STOCK')
-                  : t('catalog.addToCart')
-              }}
-            </Button>
+            <div class="flex flex-wrap gap-2">
+              <Button
+                class="flex-1"
+                type="button"
+                :disabled="productQuery.data.value.stockStatus === 'OUT_OF_STOCK'"
+                @click="addToCart(productQuery.data.value)"
+              >
+                <IconShoppingCart :size="18" :stroke-width="1.8" aria-hidden="true" />
+                {{
+                  productQuery.data.value.stockStatus === 'OUT_OF_STOCK'
+                    ? t('catalog.stock.OUT_OF_STOCK')
+                    : t('catalog.addToCart')
+                }}
+              </Button>
+              <RouterLink
+                :to="{ name: 'customer-product-detail', params: { id: productQuery.data.value.id } }"
+                :class="buttonVariants({ variant: 'outline' })"
+                @click="closeProduct()"
+              >
+                {{ t('catalog.productDialog.viewFullDetails') }}
+              </RouterLink>
+            </div>
           </div>
         </template>
       </DialogContent>
     </Dialog>
 
-    <Dialog v-model:open="cartOpen">
-      <DialogContent
-        class="left-auto right-0 top-0 grid h-dvh w-[min(100%,29rem)] translate-x-0 translate-y-0 grid-rows-[auto_1fr_auto] gap-0 rounded-none border-y-0 border-r-0 p-0"
-      >
-        <div class="flex items-start justify-between border-b border-border p-5 text-left">
-          <div>
-            <p class="text-xs font-black uppercase tracking-[0.16em] text-success">
-              {{ t('catalog.cartPanel.kicker') }}
-            </p>
-            <DialogTitle class="mt-1 text-2xl text-primary">
-              {{ t('catalog.cartPanel.title') }}
-            </DialogTitle>
-            <DialogDescription>
-              {{ t('catalog.cartPanel.itemsSelected', selectedItemCount) }}
-            </DialogDescription>
-            <p v-if="cart.storageWarning" class="mt-2 text-sm text-destructive" role="alert">
-              {{ t('cartPersistence.storageWarning') }}
-            </p>
-            <p v-if="cart.quantityWarning" class="mt-2 text-sm text-destructive" role="alert">
-              {{ t('cartPersistence.quantityWarning') }}
-            </p>
-          </div>
-          <DialogClose as-child>
-            <Button
-              class="size-10 shrink-0 p-0"
-              variant="outline"
-              :aria-label="t('catalog.cartPanel.close')"
-            >
-              <IconX :size="20" :stroke-width="1.8" aria-hidden="true" />
-            </Button>
-          </DialogClose>
-        </div>
-
-        <div v-if="selectedItemCount === 0" class="grid place-items-center p-8 text-center">
-          <div>
-            <IconShoppingCart
-              class="mx-auto text-muted-foreground"
-              :size="42"
-              :stroke-width="1.5"
-              aria-hidden="true"
-            />
-            <p class="mt-3 font-bold">{{ t('catalog.cartPanel.emptyTitle') }}</p>
-            <p class="mt-1 text-sm text-muted-foreground">{{ t('catalog.cartPanel.emptyHint') }}</p>
-          </div>
-        </div>
-        <div v-else class="overflow-y-auto px-5">
-          <p v-if="cart.loading" class="py-4 text-sm" role="status">
-            {{ t('cartPersistence.refreshing') }}
-          </p>
-          <div
-            v-else-if="cart.issues.length"
-            class="my-4 rounded-lg border border-destructive/30 p-3 text-sm"
-            role="alert"
-          >
-            <p>{{ t('cartPersistence.unavailable') }}</p>
-            <ul class="mt-2 grid gap-2">
-              <li
-                v-for="id in cart.issues"
-                :key="id"
-                class="flex items-center justify-between gap-2"
-              >
-                <span>{{ selectedProducts[id]?.name ?? `#${id}` }}</span>
-                <Button variant="outline" size="sm" @click="removeFromCart(id)">
-                  {{ t('cartPersistence.remove') }}
-                </Button>
-              </li>
-            </ul>
-            <Button class="mt-3" variant="outline" size="sm" @click="cart.refresh()">{{
-              t('cartPersistence.retry')
-            }}</Button>
-          </div>
-          <article
-            v-for="line in checkoutLines"
-            :key="line.product.id"
-            class="grid grid-cols-[4.5rem_1fr_auto] gap-3 border-b border-border py-5"
-          >
-            <div
-              class="relative grid size-[4.5rem] place-items-center overflow-hidden rounded-lg bg-gradient-to-br"
-              :class="visualClass(line.product.id)"
-            >
-              <ProductImage :src="line.product.imageUrl" :name="line.product.name">
-                <IconPackage :size="30" :stroke-width="1.5" aria-hidden="true" />
-              </ProductImage>
-            </div>
-            <div class="min-w-0">
-              <p class="truncate font-bold">{{ line.product.name }}</p>
-              <p class="mt-1 text-sm text-muted-foreground">
-                {{ currency.format(line.product.price) }}
-              </p>
-              <div class="mt-3 inline-flex items-center rounded-md border border-border">
-                <button
-                  class="grid size-8 place-items-center disabled:opacity-40"
-                  type="button"
-                  :disabled="line.quantity <= 1"
-                  :aria-label="t('catalog.cartPanel.decrease', { name: line.product.name })"
-                  @click="updateQuantity(line.product.id, line.quantity - 1)"
-                >
-                  <IconMinus :size="15" :stroke-width="2" aria-hidden="true" />
-                </button>
-                <span class="min-w-8 text-center text-sm font-bold">{{ line.quantity }}</span>
-                <button
-                  class="grid size-8 place-items-center"
-                  type="button"
-                  :aria-label="t('catalog.cartPanel.increase', { name: line.product.name })"
-                  @click="updateQuantity(line.product.id, line.quantity + 1)"
-                >
-                  <IconPlus :size="15" :stroke-width="2" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-            <button
-              class="self-start rounded-md p-2 text-destructive hover:bg-destructive-muted"
-              type="button"
-              :aria-label="t('catalog.cartPanel.remove', { name: line.product.name })"
-              @click="removeFromCart(line.product.id)"
-            >
-              <IconTrash :size="18" :stroke-width="1.8" aria-hidden="true" />
-            </button>
-          </article>
-        </div>
-
-        <footer class="border-t border-border bg-secondary/30 p-5">
-          <div class="flex items-end justify-between gap-4">
-            <span class="text-sm text-muted-foreground">{{ t('catalog.cartPanel.subtotal') }}</span>
-            <strong class="whitespace-nowrap text-2xl font-black text-primary">
-              {{ currency.format(cartTotal) }}
-            </strong>
-          </div>
-          <Button
-            class="mt-4 h-12 w-full bg-success font-black hover:bg-success/90"
-            type="button"
-            :disabled="checkoutLines.length === 0 || cart.loading || cart.issues.length > 0"
-            @click="openCheckout"
-          >
-            {{ t('catalog.cartPanel.checkout') }}
-            <IconArrowRight :size="18" :stroke-width="1.8" aria-hidden="true" />
-          </Button>
-        </footer>
-      </DialogContent>
-    </Dialog>
+    <CartDrawer v-model:open="cartOpen" @checkout="openCheckout" />
 
     <Dialog :open="checkoutOpen" @update:open="setCheckoutOpen">
       <DialogContent

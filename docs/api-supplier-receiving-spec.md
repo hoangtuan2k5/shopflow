@@ -1,5 +1,8 @@
 # ShopFlow — Supplier Receiving API Specification
 
+> Thay đổi đang phát triển SF-160 bổ sung nhập hàng theo size. Xem
+> [contract size và sản phẩm liên quan](./api-product-sizes-spec.md).
+
 **Phiên bản:** 1.0
 
 **Ngày cập nhật:** 22/07/2026
