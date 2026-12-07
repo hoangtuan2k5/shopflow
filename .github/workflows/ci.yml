@@ -122,7 +122,7 @@ jobs:
           test -f .env
           test -f frontend/Caddyfile
           git fetch --prune origin main
-          release_dir=/opt/shopflow-release
+          release_dir=/opt/shopflow/release
           if [ ! -d "$release_dir/.git" ] && [ ! -f "$release_dir/.git" ]; then
             git worktree add --detach "$release_dir" origin/main
           fi
