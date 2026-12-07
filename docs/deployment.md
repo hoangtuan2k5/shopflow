@@ -14,10 +14,13 @@ DB_USERNAME=shopflow
 DB_PASSWORD=replace-with-a-long-random-password
 ```
 
-The deploy job checks out `origin/main` into `/opt/shopflow` and runs:
+Keep the production Caddy configuration at `/opt/shopflow/frontend/Caddyfile`.
+The deploy job leaves `/opt/shopflow` unchanged, checks out `origin/main` in
+`/opt/shopflow-release`, and mounts that Caddyfile into the frontend. It uses
+the existing `shopflow` Compose project and environment file:
 
 ```bash
-docker compose --env-file .env -f docker-compose.prod.yml up -d --build --remove-orphans --wait
+docker compose -p shopflow --env-file /opt/shopflow/.env -f docker-compose.prod.yml -f docker-compose.caddy-production.yml up -d --build --remove-orphans --wait
 ```
 
 The PostgreSQL volume is named `shopflow_prod_pgdata`. It is separate from the
