@@ -1,5 +1,8 @@
 # ShopFlow — Product Catalog API Specification
 
+> Thay đổi đang phát triển SF-160 bổ sung size và sản phẩm cùng loại. Xem
+> [contract size và sản phẩm liên quan](./api-product-sizes-spec.md).
+
 **Phiên bản:** 1.5
 **Ngày cập nhật:** 17/10/2026
 **Liên quan:**

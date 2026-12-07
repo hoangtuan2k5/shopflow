@@ -17,7 +17,7 @@ import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-public class GemmaClient {
+public class NineRouterClient {
   private static final java.util.regex.Pattern MONEY =
       java.util.regex.Pattern.compile(
           "(?:\\d[\\d\\s.,]*\\s*(?:₫|\\$|(?:đ|đồng|vnd|vnđ|usd|triệu|nghìn|ngàn|million|thousand)(?!\\p{L})))|(?:(?:\\$|vnd|vnđ|usd)\\s*\\d)",
@@ -32,9 +32,9 @@ public class GemmaClient {
           .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
           .build();
 
-  public GemmaClient(
-      @Value("${shopflow.gemini.base-url}") String baseUrl,
-      @Value("${shopflow.gemini.api-key}") String key,
+  public NineRouterClient(
+      @Value("${shopflow.router.base-url}") String baseUrl,
+      @Value("${shopflow.router.api-key}") String key,
       @Value("classpath:chat-system-prompt.txt") Resource prompt)
       throws java.io.IOException {
     this.baseUrl = baseUrl;
@@ -59,7 +59,7 @@ public class GemmaClient {
     return generate(
         RestClient.builder()
             .baseUrl(baseUrl)
-            .defaultHeader("x-goog-api-key", key)
+            .defaultHeader("Authorization", "Bearer " + key)
             .requestFactory(factory)
             .build(),
         model,
@@ -70,18 +70,6 @@ public class GemmaClient {
   public ModelReply generate(
       RestClient client, String model, ChatRequest request, List<?> candidates) {
     try {
-      var schema =
-          Map.of(
-              "type",
-              "OBJECT",
-              "properties",
-              Map.of(
-                  "reply",
-                  Map.of("type", "STRING"),
-                  "productIds",
-                  Map.of("type", "ARRAY", "items", Map.of("type", "INTEGER"))),
-              "required",
-              List.of("reply", "productIds"));
       var input =
           json.writeValueAsString(
               Map.of(
@@ -93,41 +81,29 @@ public class GemmaClient {
                   candidates));
       var body =
           Map.of(
-              "systemInstruction",
-              Map.of("parts", List.of(Map.of("text", prompt))),
-              "contents",
-              List.of(Map.of("role", "user", "parts", List.of(Map.of("text", input)))),
-              "generationConfig",
-              Map.of(
-                  "temperature",
-                  0.2,
-                  "maxOutputTokens",
-                  800,
-                  "thinkingConfig",
-                  Map.of("thinkingLevel", "minimal"),
-                  "responseMimeType",
-                  "application/json",
-                  "responseSchema",
-                  schema));
+              "model",
+              model,
+              "messages",
+              List.of(
+                  Map.of("role", "system", "content", prompt),
+                  Map.of("role", "user", "content", input)),
+              "temperature",
+              0.2,
+              "max_tokens",
+              800,
+              "stream",
+              false,
+              "response_format",
+              Map.of("type", "json_object"));
       var response =
-          client
-              .post()
-              .uri("/models/" + model + ":generateContent")
-              .body(body)
-              .retrieve()
-              .body(Generation.class);
-      if (response == null || response.candidates() == null || response.candidates().isEmpty())
+          client.post().uri("/chat/completions").body(body).retrieve().body(Generation.class);
+      if (response == null || response.choices() == null || response.choices().isEmpty())
         throw new ChatUnavailableException();
-      var choice = response.candidates().getFirst();
-      if (!"STOP".equals(choice.finishReason())
-          || choice.content() == null
-          || choice.content().parts() == null) throw new ChatUnavailableException();
-      String text =
-          choice.content().parts().stream()
-              .filter(p -> !Boolean.TRUE.equals(p.thought()))
-              .map(Part::text)
-              .filter(java.util.Objects::nonNull)
-              .collect(java.util.stream.Collectors.joining());
+      var choice = response.choices().getFirst();
+      if (!"stop".equals(choice.finish_reason())
+          || choice.message() == null
+          || choice.message().content() == null) throw new ChatUnavailableException();
+      String text = choice.message().content();
       var reply = json.readValue(text, ModelReply.class);
       if (reply.reply() == null
           || reply.reply().isBlank()
@@ -144,11 +120,9 @@ public class GemmaClient {
     }
   }
 
-  private record Generation(List<Candidate> candidates) {}
+  private record Generation(List<Choice> choices) {}
 
-  private record Candidate(String finishReason, Content content) {}
+  private record Choice(String finish_reason, Message message) {}
 
-  private record Content(List<Part> parts) {}
-
-  private record Part(String text, Boolean thought) {}
+  private record Message(String content) {}
 }

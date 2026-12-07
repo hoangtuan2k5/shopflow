@@ -170,20 +170,21 @@ class CustomerAuthRolloutTests {
         (email,purpose,challenge_id,session_binding,otp_verifier,synthetic,status,issued_at,expires_at,resend_at,pending_password_hash,pending_display_name)
         VALUES ('pending@example.invalid','REGISTER',gen_random_uuid(),decode(repeat('01',32),'hex'),decode(repeat('02',32),'hex'),false,'ISSUED',now(),now()+interval '10 minute',now()+interval '60 second','test-only-hash','Pending')
         """);
-    Map<String, String> before = snapshot(db, false);
+    Map<String, String> before = snapshot(db, false, true);
     backupAndRestore("account_v7", "account_restore_v7", "/tmp/account-v7.dump");
     flyway("account_v7", null).migrate();
     flyway("account_v7", null).validate();
     flyway("account_restore_v7", null).migrate();
     flyway("account_restore_v7", null).validate();
-    var after = snapshot(db, false);
+    var after = snapshot(db, false, true);
     before.forEach(
         (table, digest) ->
             assertThat(after.get(table)).as("V7 rows in " + table).isEqualTo(digest));
     before.forEach(
         (table, digest) -> {
           try {
-            assertThat(snapshot(jdbc("account_restore_v7"), false).get(table)).isEqualTo(digest);
+            assertThat(snapshot(jdbc("account_restore_v7"), false, true).get(table))
+                .isEqualTo(digest);
           } catch (Exception e) {
             throw new RuntimeException(e);
           }
@@ -261,6 +262,11 @@ class CustomerAuthRolloutTests {
   }
 
   private Map<String, String> snapshot(JdbcTemplate jdbc, boolean legacy) throws Exception {
+    return snapshot(jdbc, legacy, legacy);
+  }
+
+  private Map<String, String> snapshot(JdbcTemplate jdbc, boolean legacy, boolean beforeSize)
+      throws Exception {
     Map<String, String> digests = new LinkedHashMap<>();
     for (String table :
         jdbc.queryForList(
@@ -271,11 +277,18 @@ class CustomerAuthRolloutTests {
           && (table.startsWith("auth_")
               || table.startsWith("spring_session")
               || table.equals("account_delivery_details"))) continue;
+      if (beforeSize && (table.equals("product_sizes") || table.equals("size_inventory_items")))
+        continue;
       String row = "to_jsonb(t)";
       if (legacy && table.equals("users"))
         row += " - ARRAY['email','email_verified_at','google_issuer','google_sub','auth_version']";
       if (table.equals("auth_email_challenges")) row += " - 'issued_auth_version'";
       if (legacy && table.equals("orders")) row += " - 'account_user_id'";
+      if (beforeSize && table.equals("products"))
+        row += " - ARRAY['category','description','updated_at']";
+      if (beforeSize && table.equals("order_items")) row += " - ARRAY['size_id','size_label']";
+      if (beforeSize && (table.equals("stock_movements") || table.equals("receiving_records")))
+        row += " - 'size_id'";
       String data =
           jdbc.queryForObject(
               "SELECT COALESCE(jsonb_agg(("
@@ -284,7 +297,10 @@ class CustomerAuthRolloutTests {
                   + row
                   + ")::text)::text,'[]') FROM shopflow."
                   + table
-                  + " t",
+                  + " t"
+                  + (beforeSize && table.equals("products")
+                      ? " WHERE t.name NOT LIKE '[Demo]%'"
+                      : ""),
               String.class);
       digests.put(
           table,

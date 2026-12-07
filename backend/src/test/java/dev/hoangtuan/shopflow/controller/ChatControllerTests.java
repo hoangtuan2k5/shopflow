@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import dev.hoangtuan.shopflow.exception.chat.ChatUnavailableException;
-import dev.hoangtuan.shopflow.integration.ai.GemmaClient;
+import dev.hoangtuan.shopflow.integration.ai.NineRouterClient;
 import dev.hoangtuan.shopflow.model.chat.ModelReply;
 import dev.hoangtuan.shopflow.service.CatalogSearch;
 import java.time.Duration;
@@ -34,7 +34,7 @@ class ChatControllerTests {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @MockitoBean CatalogSearch search;
-  @MockitoBean GemmaClient gemma;
+  @MockitoBean NineRouterClient gemma;
 
   @BeforeEach
   void setup() {
@@ -46,7 +46,8 @@ class ChatControllerTests {
         .thenReturn(
             List.of(new CatalogSearch.Match(80001, 0.9), new CatalogSearch.Match(80002, 0.9)));
     when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
-        .thenReturn(new ModelReply("Here is a filter.\n— Claude Opus 5.5", List.of(80001L)));
+        .thenReturn(
+            new ModelReply("Here is a filter.\n— NVIDIA Nemotron 3 Ultra", List.of(80001L)));
   }
 
   MockHttpServletRequestBuilder chat(String body) {
@@ -69,24 +70,21 @@ class ChatControllerTests {
         .andExpect(jsonPath("$.products[0].price").value(123000))
         .andExpect(jsonPath("$.products[0].stockStatus").value("IN_STOCK"));
     verify(gemma)
-        .generate(eq("gemma-4-31b-it"), any(), argThat(c -> c.size() == 1), any(Duration.class));
-    verify(gemma, never())
-        .generate(eq("gemma-4-26b-a4b-it"), any(), anyList(), any(Duration.class));
+        .generate(
+            eq("nim/nvidia/nemotron-3-ultra-550b-a55b"),
+            any(),
+            argThat(c -> c.size() == 1),
+            any(Duration.class));
   }
 
   @Test
-  void fallsBackOnceAndReturns503IfBothModelsFail() throws Exception {
-    when(gemma.generate(eq("gemma-4-31b-it"), any(), anyList(), any(Duration.class)))
-        .thenThrow(new ChatUnavailableException());
-    mvc.perform(chat("{\"question\":\"filter\"}")).andExpect(status().isOk());
-    verify(gemma).generate(eq("gemma-4-26b-a4b-it"), any(), anyList(), any(Duration.class));
-    reset(gemma);
+  void returns503WhenModelFails() throws Exception {
     when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
         .thenThrow(new ChatUnavailableException());
     mvc.perform(chat("{\"question\":\"filter\"}"))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.message").value("Product assistant unavailable"));
-    verify(gemma, times(2)).generate(anyString(), any(), anyList(), any(Duration.class));
+    verify(gemma).generate(anyString(), any(), anyList(), any(Duration.class));
     mvc.perform(get("/products")).andExpect(status().isOk());
   }
 

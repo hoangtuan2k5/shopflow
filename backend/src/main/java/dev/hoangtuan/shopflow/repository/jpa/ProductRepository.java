@@ -11,12 +11,33 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
+  String STOCK_STATUS_SQL =
+      """
+      CASE
+        WHEN EXISTS (SELECT 1 FROM shopflow.product_sizes ps WHERE ps.product_id = p.id) THEN
+          CASE
+            WHEN EXISTS (
+              SELECT 1
+              FROM shopflow.product_sizes ps
+              JOIN shopflow.size_inventory_items si ON si.size_id = ps.id
+              WHERE ps.product_id = p.id
+                AND si.on_hand_stock - si.reserved_stock > 0
+            ) THEN 'IN_STOCK'
+            ELSE 'OUT_OF_STOCK'
+          END
+        WHEN COALESCE(i.on_hand_stock - i.reserved_stock, 0) > 0 THEN 'IN_STOCK'
+        ELSE 'OUT_OF_STOCK'
+      END
+      """;
+
   @Query(
       value =
           """
-          SELECT p.id, p.name, p.description, p.price, p.image_key,
-                 CASE WHEN COALESCE(i.on_hand_stock - i.reserved_stock, 0) > 0
-                      THEN 'IN_STOCK' ELSE 'OUT_OF_STOCK' END AS stock_status
+          SELECT p.id, p.name, p.description, p.price, p.image_key, p.category,
+          """
+              + STOCK_STATUS_SQL
+              + """
+                 AS stock_status
           FROM shopflow.products p
           LEFT JOIN shopflow.inventory_items i ON i.product_id = p.id
           WHERE p.active = TRUE
@@ -31,9 +52,11 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
   @Query(
       value =
           """
-          SELECT p.id, p.name, p.description, p.price, p.image_key,
-                 CASE WHEN COALESCE(i.on_hand_stock - i.reserved_stock, 0) > 0
-                      THEN 'IN_STOCK' ELSE 'OUT_OF_STOCK' END AS stock_status
+          SELECT p.id, p.name, p.description, p.price, p.image_key, p.category,
+          """
+              + STOCK_STATUS_SQL
+              + """
+                 AS stock_status
           FROM shopflow.products p
           LEFT JOIN shopflow.inventory_items i ON i.product_id = p.id
           WHERE p.id = :id AND p.active = TRUE
@@ -44,14 +67,48 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
   @Query(
       value =
           """
-      SELECT p.id, p.name, p.description, p.price, p.image_key,
-             CASE WHEN COALESCE(i.on_hand_stock - i.reserved_stock, 0) > 0
-                  THEN 'IN_STOCK' ELSE 'OUT_OF_STOCK' END AS stock_status
+      SELECT p.id, p.name, p.description, p.price, p.image_key, p.category,
+      """
+              + STOCK_STATUS_SQL
+              + """
+             AS stock_status
       FROM shopflow.products p LEFT JOIN shopflow.inventory_items i ON i.product_id = p.id
       WHERE p.id IN (:ids) AND p.active = TRUE
       """,
       nativeQuery = true)
   List<ProductView> findActiveByIds(@Param("ids") List<Long> ids);
+
+  @Query(
+      value =
+          """
+          SELECT p.id, p.name, p.description, p.price, p.image_key, p.category,
+          """
+              + STOCK_STATUS_SQL
+              + """
+                 AS stock_status
+          FROM shopflow.products p
+          LEFT JOIN shopflow.inventory_items i ON i.product_id = p.id
+          WHERE p.active = TRUE
+            AND p.category = :category
+            AND p.id <> :excludeId
+          ORDER BY p.id
+          """,
+      nativeQuery = true)
+  List<ProductView> findRelatedActiveByCategory(
+      @Param("category") String category, @Param("excludeId") Long excludeId, Pageable pageable);
+
+  @Query(
+      value =
+          """
+          SELECT ps.id, ps.label,
+                 GREATEST(0, COALESCE(si.on_hand_stock, 0) - COALESCE(si.reserved_stock, 0)) AS available_quantity
+          FROM shopflow.product_sizes ps
+          LEFT JOIN shopflow.size_inventory_items si ON si.size_id = ps.id
+          WHERE ps.product_id = :productId
+          ORDER BY ps.sort_order, ps.id
+          """,
+      nativeQuery = true)
+  List<SizeView> findSizesByProductId(@Param("productId") Long productId);
 
   @Query(
       value = "SELECT * FROM shopflow.products WHERE id = :id AND active = TRUE FOR UPDATE",
@@ -60,6 +117,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
   interface ProductView {
     String getImageKey();
+
+    String getCategory();
 
     Long getId();
 
@@ -70,5 +129,13 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     BigDecimal getPrice();
 
     String getStockStatus();
+  }
+
+  interface SizeView {
+    Long getId();
+
+    String getLabel();
+
+    int getAvailableQuantity();
   }
 }

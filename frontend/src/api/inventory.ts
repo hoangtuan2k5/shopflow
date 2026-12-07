@@ -2,6 +2,8 @@ import { request } from './httpClient'
 
 export interface InventoryItem {
   productId: number
+  sizeId?: number | null
+  sizeLabel?: string | null
   productName: string
   onHandStock: number
   reservedStock: number
@@ -13,6 +15,7 @@ export interface InventoryItem {
 export interface StockAdjustmentRequest {
   delta: number
   reason: string
+  sizeId?: number | null
 }
 
 export interface LowStockThresholdRequest {
@@ -33,10 +36,11 @@ export function getInventory() {
 }
 
 export function adjustStock(productId: number, adjustment: StockAdjustmentRequest) {
+  const { sizeId, ...rest } = adjustment
   return request<InventoryItem>({
     method: 'POST',
     url: `/inventory/${productId}/adjustments`,
-    data: adjustment,
+    data: sizeId != null ? { ...rest, sizeId } : rest,
   })
 }
 

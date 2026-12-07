@@ -31,6 +31,8 @@ class CatalogControllerTests {
 
   @BeforeEach
   void cleanDatabase() {
+    jdbcTemplate.update("DELETE FROM shopflow.size_inventory_items");
+    jdbcTemplate.update("DELETE FROM shopflow.product_sizes");
     jdbcTemplate.update("DELETE FROM shopflow.inventory_items");
     jdbcTemplate.update("DELETE FROM shopflow.products");
   }
@@ -187,14 +189,82 @@ class CatalogControllerTests {
     }
   }
 
+  @Test
+  void returnsSizesAndRelatedProductsInProductDetail() throws Exception {
+    long shirtId = insertProduct("Oxford Shirt", "Long sleeve", "450000", true, "shirts");
+    long relatedActiveId = insertProduct("Linen Shirt", "Summer", "520000", true, "shirts");
+    insertProduct("Retired Shirt", "Old", "300000", false, "shirts");
+    insertProduct("Jeans", "Denim", "650000", true, "pants");
+    insertInventory(relatedActiveId, 3, 0);
+
+    long sizeS = insertSize(shirtId, "S", 1);
+    long sizeM = insertSize(shirtId, "M", 2);
+    long sizeL = insertSize(shirtId, "L", 3);
+    insertSizeInventory(sizeS, 5, 2);
+    insertSizeInventory(sizeM, 4, 4);
+
+    mockMvc
+        .perform(get("/products/{id}", shirtId))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.stockStatus").value("IN_STOCK"))
+        .andExpect(jsonPath("$.sizes.length()").value(3))
+        .andExpect(jsonPath("$.sizes[0].id").value(sizeS))
+        .andExpect(jsonPath("$.sizes[0].label").value("S"))
+        .andExpect(jsonPath("$.sizes[0].availableQuantity").value(3))
+        .andExpect(jsonPath("$.sizes[1].id").value(sizeM))
+        .andExpect(jsonPath("$.sizes[1].label").value("M"))
+        .andExpect(jsonPath("$.sizes[1].availableQuantity").value(0))
+        .andExpect(jsonPath("$.sizes[2].id").value(sizeL))
+        .andExpect(jsonPath("$.sizes[2].label").value("L"))
+        .andExpect(jsonPath("$.sizes[2].availableQuantity").value(0))
+        .andExpect(jsonPath("$.relatedProducts.length()").value(1))
+        .andExpect(jsonPath("$.relatedProducts[0].id").value(relatedActiveId))
+        .andExpect(jsonPath("$.relatedProducts[0].stockStatus").value("IN_STOCK"));
+  }
+
+  @Test
+  void returnsEmptySizesAndRelatedProductsWhenAbsent() throws Exception {
+    long productId = insertProduct("Plain Mug", null, "120000", true);
+    insertInventory(productId, 2, 0);
+
+    mockMvc
+        .perform(get("/products/{id}", productId))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.sizes.length()").value(0))
+        .andExpect(jsonPath("$.relatedProducts.length()").value(0));
+  }
+
   private long insertProduct(String name, String description, String price, boolean active) {
+    return insertProduct(name, description, price, active, null);
+  }
+
+  private long insertProduct(
+      String name, String description, String price, boolean active, String category) {
     jdbcTemplate.update(
-        "INSERT INTO shopflow.products (name, description, price, active) VALUES (?, ?, ?, ?)",
+        "INSERT INTO shopflow.products (name, description, price, active, category) VALUES (?, ?, ?, ?, ?)",
         name,
         description,
         new java.math.BigDecimal(price),
-        active);
+        active,
+        category);
     return jdbcTemplate.queryForObject("SELECT MAX(id) FROM shopflow.products", Long.class);
+  }
+
+  private long insertSize(long productId, String label, int sortOrder) {
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.product_sizes (product_id, label, sort_order) VALUES (?, ?, ?)",
+        productId,
+        label,
+        sortOrder);
+    return jdbcTemplate.queryForObject("SELECT MAX(id) FROM shopflow.product_sizes", Long.class);
+  }
+
+  private void insertSizeInventory(long sizeId, int onHandStock, int reservedStock) {
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.size_inventory_items (size_id, on_hand_stock, reserved_stock) VALUES (?, ?, ?)",
+        sizeId,
+        onHandStock,
+        reservedStock);
   }
 
   private void insertInventory(long productId, int onHandStock, int reservedStock) {

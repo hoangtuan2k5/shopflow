@@ -30,38 +30,56 @@ public class StockReservationService {
     validateRequests(requests);
 
     List<Long> unavailableProductIds = new ArrayList<>();
+    List<Long> invalidSizeProductIds = new ArrayList<>();
     List<InsufficientStock> insufficientItems = new ArrayList<>();
     List<ValidatedStockItem> validItems = new ArrayList<>();
 
     requests.stream()
-        .sorted(Comparator.comparing(StockRequest::productId))
+        .sorted(
+            Comparator.comparing(StockRequest::productId)
+                .thenComparing(
+                    StockRequest::sizeId, Comparator.nullsFirst(Comparator.naturalOrder())))
         .forEach(
             request -> {
-              StockRow row = repository.findAndLock(request.productId());
+              StockRow row = repository.findAndLock(request.productId(), request.sizeId());
               if (row == null || !row.active()) {
                 unavailableProductIds.add(request.productId());
                 return;
               }
 
+              if (!row.sizeValid()) {
+                invalidSizeProductIds.add(request.productId());
+                return;
+              }
+
               if (row.onHandStock() == null) {
                 insufficientItems.add(
-                    new InsufficientStock(request.productId(), request.quantity(), 0));
+                    new InsufficientStock(
+                        request.productId(), request.sizeId(), request.quantity(), 0));
                 return;
               }
 
               int available = row.onHandStock() - row.reservedStock();
               if (available < request.quantity()) {
                 insufficientItems.add(
-                    new InsufficientStock(request.productId(), request.quantity(), available));
+                    new InsufficientStock(
+                        request.productId(), request.sizeId(), request.quantity(), available));
                 return;
               }
 
               validItems.add(
                   new ValidatedStockItem(
-                      row.id(), row.name(), row.price(), request.quantity(), available));
+                      row.id(),
+                      row.sizeId(),
+                      row.sizeLabel(),
+                      row.name(),
+                      row.price(),
+                      request.quantity(),
+                      available));
             });
 
-    return new StockValidationResult(unavailableProductIds, insufficientItems, validItems);
+    return new StockValidationResult(
+        unavailableProductIds, invalidSizeProductIds, insufficientItems, validItems);
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
@@ -101,15 +119,20 @@ public class StockReservationService {
       throw new IllegalArgumentException("at least one stock request is required");
     }
 
-    Set<Long> productIds = new HashSet<>();
+    Set<ItemKey> itemKeys = new HashSet<>();
     for (StockRequest request : requests) {
       if (request == null || request.productId() == null || request.quantity() <= 0) {
         throw new IllegalArgumentException(
             "stock request must have a product and positive quantity");
       }
-      if (!productIds.add(request.productId())) {
-        throw new IllegalArgumentException("duplicate product id: " + request.productId());
+      if (!itemKeys.add(new ItemKey(request.productId(), request.sizeId()))) {
+        throw new IllegalArgumentException(
+            request.sizeId() == null
+                ? "duplicate product id: " + request.productId()
+                : "duplicate product id: " + request.productId() + " size: " + request.sizeId());
       }
     }
   }
+
+  private record ItemKey(Long productId, Long sizeId) {}
 }

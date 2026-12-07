@@ -402,7 +402,12 @@ function isReturnErrorDetails(value: unknown): value is ReturnErrorDetails {
             :key="returnItem.orderItemId"
             class="flex items-center justify-between gap-3"
           >
-            <span class="truncate">{{ returnItem.productName }}</span>
+            <span class="truncate">
+              {{ returnItem.productName }}
+              <span v-if="returnItem.sizeLabel" class="text-xs text-muted-foreground">
+                ({{ returnItem.sizeLabel }})
+              </span>
+            </span>
             <span class="font-semibold tabular-nums">× {{ returnItem.quantity }}</span>
           </li>
         </ul>
@@ -499,7 +504,12 @@ function isReturnErrorDetails(value: unknown): value is ReturnErrorDetails {
               class="grid gap-1.5 rounded-md border border-border p-3"
             >
               <div class="flex items-center justify-between gap-3 text-sm">
-                <span class="truncate font-medium">{{ item.productName }}</span>
+                <span class="truncate font-medium">
+                  {{ item.productName }}
+                  <span v-if="item.sizeLabel" class="text-xs font-normal text-muted-foreground">
+                    ({{ item.sizeLabel }})
+                  </span>
+                </span>
                 <span class="text-muted-foreground">
                   {{
                     t('returns.createDialog.returnable', {
@@ -518,7 +528,13 @@ function isReturnErrorDetails(value: unknown): value is ReturnErrorDetails {
                 :max="item.returnableQuantity"
                 :disabled="item.returnableQuantity === 0"
                 placeholder="0"
-                :aria-label="t('returns.createDialog.quantityFor', { product: item.productName })"
+                :aria-label="
+                  t('returns.createDialog.quantityFor', {
+                    product: item.sizeLabel
+                      ? `${item.productName} (${item.sizeLabel})`
+                      : item.productName,
+                  })
+                "
                 :aria-invalid="Boolean(createFormErrors[`quantity-${item.orderItemId}`])"
               />
               <p
@@ -660,7 +676,12 @@ function isReturnErrorDetails(value: unknown): value is ReturnErrorDetails {
             :key="item.orderItemId"
             class="flex items-center justify-between gap-3"
           >
-            <span class="truncate">{{ item.productName }}</span>
+            <span class="truncate">
+              {{ item.productName }}
+              <span v-if="item.sizeLabel" class="text-xs text-muted-foreground">
+                ({{ item.sizeLabel }})
+              </span>
+            </span>
             <span class="font-semibold tabular-nums">+ {{ item.quantity }}</span>
           </li>
         </ul>

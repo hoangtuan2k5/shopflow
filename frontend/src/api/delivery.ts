@@ -4,6 +4,8 @@ export type DeliveryStatus = 'NONE' | 'PREPARING' | 'SHIPPED' | 'DELIVERED'
 
 export interface DeliveryItem {
   productId: number
+  sizeId?: number | null
+  sizeLabel?: string | null
   productName: string
   quantity: number
 }

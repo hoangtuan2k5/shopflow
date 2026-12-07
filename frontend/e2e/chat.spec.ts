@@ -127,7 +127,7 @@ test('503 retry sends identical input once and does not duplicate user messages'
   expect(requests[0]).toEqual(requests[1])
   await expect(page.getByTestId('chat-user')).toHaveCount(1)
   await page.getByRole('button', { name: 'Close product assistant' }).click()
-  await expect(page.getByRole('button', { name: product.name, exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: product.name, exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Add to cart' }).first().click()
   expect(errors).toEqual([])
 })
@@ -150,7 +150,7 @@ test('Quota Retry-After blocks repeat requests while storefront stays usable', a
   await expect(page.locator('#chat-question')).toBeDisabled()
   expect(calls).toBe(1)
   await page.getByRole('button', { name: 'Close product assistant' }).click()
-  await expect(page.getByRole('button', { name: product.name, exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: product.name, exact: true })).toBeVisible()
 })
 
 test('403 asks for a reload, invalid payload is rejected and text is never rendered as HTML', async ({

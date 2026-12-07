@@ -52,6 +52,8 @@ class ReceivingControllerTests {
     jdbcTemplate.update("DELETE FROM shopflow.payments");
     jdbcTemplate.update("DELETE FROM shopflow.order_items");
     jdbcTemplate.update("DELETE FROM shopflow.orders");
+    jdbcTemplate.update("DELETE FROM shopflow.size_inventory_items");
+    jdbcTemplate.update("DELETE FROM shopflow.product_sizes");
     jdbcTemplate.update("DELETE FROM shopflow.inventory_items");
     jdbcTemplate.update("DELETE FROM shopflow.products");
   }
@@ -229,6 +231,41 @@ class ReceivingControllerTests {
         "SELECT created_by FROM shopflow.receiving_records WHERE product_id = ?",
         String.class,
         productId);
+  }
+
+  @Test
+  void receivesSizedProductAndValidatesSize() throws Exception {
+    long shirtId = insertProduct("Hoodie", true);
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.product_sizes (product_id, label, sort_order) VALUES (?, 'L', 1)",
+        shirtId);
+    long sizeL =
+        jdbcTemplate.queryForObject("SELECT MAX(id) FROM shopflow.product_sizes", Long.class);
+
+    // Missing sizeId on sized product -> 400
+    receive(shirtId, 5, null, null).andExpect(status().isBadRequest());
+
+    // Valid sized receiving
+    rawReceive("{\"productId\":%d,\"sizeId\":%d,\"quantity\":5}".formatted(shirtId, sizeL))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.productId").value(shirtId))
+        .andExpect(jsonPath("$.sizeId").value(sizeL))
+        .andExpect(jsonPath("$.sizeLabel").value("L"))
+        .andExpect(jsonPath("$.onHandStock").value(5))
+        .andExpect(jsonPath("$.availableStock").value(5));
+
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT size_id FROM shopflow.receiving_records WHERE product_id = ?",
+                Long.class,
+                shirtId))
+        .isEqualTo(sizeL);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT size_id FROM shopflow.stock_movements WHERE product_id = ?",
+                Long.class,
+                shirtId))
+        .isEqualTo(sizeL);
   }
 
   private String movementCreatedBy(long productId) {
