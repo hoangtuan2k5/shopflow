@@ -5,6 +5,8 @@ import java.time.Instant;
 public record ReceivingResponse(
     Long id,
     Long productId,
+    Long sizeId,
+    String sizeLabel,
     String productName,
     int quantity,
     String supplierName,

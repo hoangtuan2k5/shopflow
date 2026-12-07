@@ -1,5 +1,8 @@
 # ShopFlow — Customer Order API Specification
 
+> Thay đổi đang phát triển SF-160 bổ sung lựa chọn size trong đơn hàng. Xem
+> [contract size và sản phẩm liên quan](./api-product-sizes-spec.md).
+
 **Phiên bản:** 1.7 (authenticated ownership SF-148)
 **Ngày cập nhật:** 06/11/2026
 

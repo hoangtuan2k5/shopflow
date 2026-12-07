@@ -57,6 +57,8 @@ class OrderControllerTests {
     jdbcTemplate.update("DELETE FROM shopflow.payments");
     jdbcTemplate.update("DELETE FROM shopflow.order_items");
     jdbcTemplate.update("DELETE FROM shopflow.orders");
+    jdbcTemplate.update("DELETE FROM shopflow.size_inventory_items");
+    jdbcTemplate.update("DELETE FROM shopflow.product_sizes");
     jdbcTemplate.update("DELETE FROM shopflow.inventory_items");
     jdbcTemplate.update("DELETE FROM shopflow.products");
   }
@@ -383,6 +385,107 @@ class OrderControllerTests {
         .andExpect(jsonPath("$.totalAmount").value(123000))
         .andExpect(jsonPath("$.items[0].unitPrice").value(123000))
         .andExpect(jsonPath("$.items[0].lineTotal").value(123000));
+  }
+
+  @Test
+  void createsOrderForMultipleSizesOfSameProductAndValidatesSize() throws Exception {
+    long shirtId = insertProduct("Polo Shirt", "350000", true);
+    long sizeM = insertSize(shirtId, "M", 1);
+    long sizeL = insertSize(shirtId, "L", 2);
+    insertSizeInventory(sizeM, 5, 1);
+    insertSizeInventory(sizeL, 3, 0);
+
+    long unsizedId = insertProduct("Cap", "150000", true);
+    insertInventory(unsizedId, 4, 0);
+
+    // Missing sizeId for sized product
+    String missingSizeBody =
+        """
+        {
+          "customer": {"fullName": "Guest"},
+          "shippingAddress": {"receiverName": "Guest", "phone": "0900000000", "addressLine": "1 Main", "city": "Hanoi"},
+          "paymentMethod": "CARD",
+          "items": [{"productId": %d, "quantity": 1}]
+        }
+        """
+            .formatted(shirtId);
+    mockMvc
+        .perform(post("/orders").contentType(MediaType.APPLICATION_JSON).content(missingSizeBody))
+        .andExpect(status().isBadRequest());
+
+    // SizeId provided for unsized product
+    String unexpectedSizeBody =
+        """
+        {
+          "customer": {"fullName": "Guest"},
+          "shippingAddress": {"receiverName": "Guest", "phone": "0900000000", "addressLine": "1 Main", "city": "Hanoi"},
+          "paymentMethod": "CARD",
+          "items": [{"productId": %d, "sizeId": %d, "quantity": 1}]
+        }
+        """
+            .formatted(unsizedId, sizeM);
+    mockMvc
+        .perform(
+            post("/orders").contentType(MediaType.APPLICATION_JSON).content(unexpectedSizeBody))
+        .andExpect(status().isBadRequest());
+
+    // Valid order with two different sizes of same product + unsized product
+    String validBody =
+        """
+        {
+          "customer": {"fullName": "Guest"},
+          "shippingAddress": {"receiverName": "Guest", "phone": "0900000000", "addressLine": "1 Main", "city": "Hanoi"},
+          "paymentMethod": "CARD",
+          "items": [
+            {"productId": %d, "sizeId": %d, "quantity": 2},
+            {"productId": %d, "sizeId": %d, "quantity": 1},
+            {"productId": %d, "quantity": 1}
+          ]
+        }
+        """
+            .formatted(shirtId, sizeM, shirtId, sizeL, unsizedId);
+
+    mockMvc
+        .perform(post("/orders").contentType(MediaType.APPLICATION_JSON).content(validBody))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.totalAmount").value(1200000))
+        .andExpect(jsonPath("$.items[0].sizeId").value(sizeM))
+        .andExpect(jsonPath("$.items[0].sizeLabel").value("M"))
+        .andExpect(jsonPath("$.items[1].sizeId").value(sizeL))
+        .andExpect(jsonPath("$.items[1].sizeLabel").value("L"))
+        .andExpect(jsonPath("$.items[2].sizeId").isEmpty())
+        .andExpect(jsonPath("$.items[2].sizeLabel").isEmpty());
+
+    org.assertj.core.api.Assertions.assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT reserved_stock FROM shopflow.size_inventory_items WHERE size_id = ?",
+                Integer.class,
+                sizeM))
+        .isEqualTo(3);
+    org.assertj.core.api.Assertions.assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT reserved_stock FROM shopflow.size_inventory_items WHERE size_id = ?",
+                Integer.class,
+                sizeL))
+        .isEqualTo(1);
+    assertThatReservedStock(unsizedId, 1);
+  }
+
+  private long insertSize(long productId, String label, int sortOrder) {
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.product_sizes (product_id, label, sort_order) VALUES (?, ?, ?)",
+        productId,
+        label,
+        sortOrder);
+    return jdbcTemplate.queryForObject("SELECT MAX(id) FROM shopflow.product_sizes", Long.class);
+  }
+
+  private void insertSizeInventory(long sizeId, int onHandStock, int reservedStock) {
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.size_inventory_items (size_id, on_hand_stock, reserved_stock) VALUES (?, ?, ?)",
+        sizeId,
+        onHandStock,
+        reservedStock);
   }
 
   private long insertProduct(String name, String price, boolean active) {

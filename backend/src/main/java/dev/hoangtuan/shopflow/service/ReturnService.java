@@ -137,7 +137,11 @@ public class ReturnService {
 
     List<ReturnItemResponse> items =
         repository.items(current.id()).stream()
-            .sorted(Comparator.comparing(ReturnItemResponse::productId))
+            .sorted(
+                Comparator.comparing(ReturnItemResponse::productId)
+                    .thenComparing(
+                        ReturnItemResponse::sizeId,
+                        Comparator.nullsFirst(Comparator.naturalOrder())))
             .toList();
     for (ReturnItemResponse item : items) {
       restockItem(item, current.id());
@@ -148,6 +152,24 @@ public class ReturnService {
 
   private void restockItem(ReturnItemResponse item, Long returnId) {
     repository.lockProduct(item.productId());
+    if (item.sizeId() != null) {
+      repository.lockSize(item.sizeId());
+      Integer onHandStock = repository.findSizeOnHandStockForUpdate(item.sizeId());
+      if (onHandStock == null) {
+        repository.createSizeInventory(item.sizeId());
+        onHandStock = 0;
+      }
+
+      long newOnHand = (long) onHandStock + item.quantity();
+      if (newOnHand > Integer.MAX_VALUE) {
+        throw new ReturnConflictException("Restock exceeds inventory limit");
+      }
+
+      repository.updateSizeStock(item.sizeId(), (int) newOnHand);
+      repository.recordRestock(item.productId(), item.sizeId(), item.quantity(), returnId);
+      return;
+    }
+
     Integer onHandStock = repository.findOnHandStockForUpdate(item.productId());
     if (onHandStock == null) {
       repository.createInventory(item.productId());
@@ -160,7 +182,7 @@ public class ReturnService {
     }
 
     repository.updateStock(item.productId(), (int) newOnHand);
-    repository.recordRestock(item.productId(), item.quantity(), returnId);
+    repository.recordRestock(item.productId(), null, item.quantity(), returnId);
   }
 
   private void requireStatus(ReturnRow current, ReturnStatus expected) {

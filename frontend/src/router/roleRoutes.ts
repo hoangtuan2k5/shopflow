@@ -37,6 +37,16 @@ export const roleRoutes: RoleRoute[] = [
     },
   },
   {
+    path: 'customer/products/:id',
+    name: 'customer-product-detail',
+    component: () => import('@/views/catalog/ProductDetailView.vue'),
+    meta: {
+      role: 'customer',
+      title: 'Product details',
+      description: 'Inspect product details, available sizes, and related items.',
+    },
+  },
+  {
     path: 'warehouse',
     name: 'warehouse',
     component: () => import('@/views/inventory/InventoryView.vue'),

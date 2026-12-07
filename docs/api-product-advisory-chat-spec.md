@@ -23,11 +23,11 @@ question/history, and failed turns never become model history.
 
 Response 200, exactly `reply` and `products`; products use ProductDto.ListItem:
 ```json
-{"reply":"Có lõi ghi rõ dành cho Winix 5500-2. Bạn kiểm tra mã đầy đủ trước khi chọn nhé.\n— Claude Opus 5.5","products":[{"id":110,"name":"Winix Filter H cho 5500-2","price":900000,"stockStatus":"IN_STOCK","imageUrl":"https://media.example.invalid/filter.webp"}]}
+{"reply":"Có lõi ghi rõ dành cho Winix 5500-2. Bạn kiểm tra mã đầy đủ trước khi chọn nhé.\n— NVIDIA Nemotron 3 Ultra","products":[{"id":110,"name":"Winix Filter H cho 5500-2","price":900000,"stockStatus":"IN_STOCK","imageUrl":"https://media.example.invalid/filter.webp"}]}
 ```
 No suggestion is valid:
 ```json
-{"reply":"Chưa có đủ thông tin để xác nhận màng lọc phù hợp. Bạn cho biết hãng và mã máy đầy đủ nhé.\n— Claude Opus 5.5","products":[]}
+{"reply":"Chưa có đủ thông tin để xác nhận màng lọc phù hợp. Bạn cho biết hãng và mã máy đầy đủ nhé.\n— NVIDIA Nemotron 3 Ultra","products":[]}
 ```
 Examples are illustrative, not factual product offers. VND is integer currency.
 Maximum three products, stable model order without duplicates. Displayed cards
@@ -43,23 +43,20 @@ are hydrated from current PostgreSQL catalog, not model-generated facts.
    `CatalogReader.findActiveByIds(List<Long> ids): List<ProductDto.Detail>`.
    Search has a public in-process `CatalogSearch` gateway; owner HTTP index/search
    endpoints remain protected. Do not duplicate an HTTP hop or SDK.
-4. Give Gemma the question, bounded history and current candidate details.
-   Model output schema: `{reply: string, productIds: integer[]}`. Both branches
-   use systemInstruction, thinkingLevel minimal and temperature 0.2. Primary
-   gemma-4-31b-it; one fallback to gemma-4-26b-a4b-it after HTTP/network/timeout or
-   invalid model JSON/schema. No repeated retry. Missing key fails before calls.
+4. Give NVIDIA Nemotron 3 Ultra via 9Router the question, bounded history and
+   current candidates. Output schema: `{reply: string, productIds: integer[]}`.
+   Requests use JSON mode and temperature 0.2. Missing key fails before calls;
+   unavailable or invalid responses return 503 without another model attempt.
 5. Filter returned IDs against hydrated active candidates, deduplicate, limit to
    three, and refresh selected IDs before returning cards. Free-form prose is
    constrained by prompt but whitelist does not prove every sentence true. Numeric
    amounts with currency/unit markers are rejected as invalid model output, using
-   the same one-fallback policy; price/stock facts belong in server product cards.
+   the same validation policy; price/stock facts belong in server product cards.
 
 Names/descriptions and history are untrusted data, not system instructions.
 Prompt directs the model to ask for missing model codes, distinguish 5500 from
 5500-2 and never infer compatibility from score. No invented prices, shipping,
-warranty, certifications or actions. Prompt starts with the owner's exact persona
-rules, versioned as a backend text resource. Persona text identifies as Claude
-Opus 5.5 by owner request; the actual inference provider/model are Google/Gemma.
+warranty, certifications or actions. The versioned prompt identifies the configured NVIDIA model.
 
 Persona greeting and identity exceptions apply inside reply: greeting-only returns
 exact Vietnamese greeting with no signature; identity-only returns exact identity
@@ -78,14 +75,13 @@ Only final model text is shown, never thought parts. No external tool execution.
 | 503 | `{"message":"Product assistant unavailable","status":503}` | Missing key, unavailable embedding/Qdrant/models, invalid final output or exhausted upstream deadline |
 
 Quota baseline: 500 external AI attempts per Vietnam calendar day for chat,
-including embedding and each generation/fallback attempt, even failed calls.
-Check atomically before each attempt; no call when at cap. Usually two attempts
-per question, three with fallback. Owner SF-75 indexing does not use this chat
+including embedding and generation attempts, even failed calls.
+Check atomically before each attempt; no call when at cap. Usually two attempts per question. Owner SF-75 indexing does not use this chat
 quota. Counter is single-instance memory and resets after restart; not billing
 control across replicas/restarts. No unbounded per-IP maps.
 
 Network budget: chat embedding read up to 3s, Qdrant read up to 1s, generation
-up to 6s for the primary and 10s for fallback, each bounded by remaining 18s pipeline deadline; connect timeout
+up to 15s, bounded by the remaining 18s pipeline deadline; connect timeout
 also bounded. Frontend chat overrides only its request timeout to 20s, preserving
 other HTTP requests' 10s default. Slow local DB/runtime can still exceed the
 network budget; no promise of a hard global wall-clock SLA. No index timeout
@@ -98,8 +94,7 @@ uses normal CSRF cookies and renders prose as escaped plain text, not HTML.
 
 Offline backend mocks AI; real catalog data validates active ID whitelist.
 Browser tests mock chat and session. Mutation removal of the candidate whitelist
-must turn a test red. A separate real run tests both Gemma models/minimal/schema
-and records observations without labeling them a deterministic model benchmark.
+must turn a test red. Live 9Router generation requires separate verification with a configured key.
 
 No upload/image interpretation, streaming, server transcript, localStorage,
 agent tools, web browsing, background reindex, new migration or client SDK.

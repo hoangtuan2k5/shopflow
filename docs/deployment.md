@@ -14,10 +14,13 @@ DB_USERNAME=shopflow
 DB_PASSWORD=replace-with-a-long-random-password
 ```
 
-The deploy job checks out `origin/main` into `/opt/shopflow` and runs:
+Keep the production Caddy configuration at `/opt/shopflow/frontend/Caddyfile`.
+The deploy job leaves `/opt/shopflow` unchanged, checks out `origin/main` in
+`/opt/shopflow-release`, and mounts that Caddyfile into the frontend. It uses
+the existing `shopflow` Compose project and environment file:
 
 ```bash
-docker compose --env-file .env -f docker-compose.prod.yml up -d --build --remove-orphans --wait
+docker compose -p shopflow --env-file /opt/shopflow/.env -f docker-compose.prod.yml -f docker-compose.caddy-production.yml up -d --build --remove-orphans --wait
 ```
 
 The PostgreSQL volume is named `shopflow_prod_pgdata`. It is separate from the
@@ -243,31 +246,18 @@ the separate approved release to main triggers production rollout.
 
 ## Product advisory chat (SF-76)
 
-No new external account, public Qdrant domain, database migration or frontend
-secret is required. Keep GEMINI_API_KEY on the backend. SF-75's private Qdrant
-service must be deployed and indexed; configure QDRANT_API_KEY before promotion
-to main as described above. Guest chat uses the existing session-CSRF flow.
+Set `NINE_ROUTER_API_KEY` in `/opt/shopflow/.env` on the production host.
+Compose passes it only to the backend. Keep `GEMINI_API_KEY` for Gemini
+embeddings and `QDRANT_API_KEY` for the private vector index. Never commit or
+print these secrets. Local host-run backend reads the same environment variable.
 
-Shared application properties select Gemma 4 31B with one Gemma 4 26B A4B fallback,
-daily AI-attempt budget 500 and initial retrieval score floor 0.70. Both models
-use Minimal thinking, temperature 0.2 and a structured JSON reply. Output is
-bounded to 800 tokens to accommodate Vietnamese text, JSON and the requested
-signature. Model availability and account quota must be checked independently;
-being listed by models.list does not prove reliable generation access.
-
-Each chat consumes one embedding attempt and normally one generation attempt;
-fallback costs another attempt. The local synchronized counter is per backend
-process and resets on restart, not a durable billing limit. Provider HTTP 429
-may affect both models even when ShopFlow's own counter has room. Shared quota
-or key errors cannot be fixed by model fallback alone.
-
-Chat embedding/Qdrant use shorter network timeouts than owner indexing. The
-primary generation attempt has up to 6s and fallback up to 10s, both bounded
-by the remaining 18s pipeline budget. Only frontend chat uses a 20s timeout;
-other requests keep their existing default. This is not a hard SLA for a stalled
-local database. Never publish model tracebacks, API keys or request transcripts
-in application logs; public chat errors use sanitized 400/429/503 bodies, with
-403 enforced by Spring Security before controller work.
+The advisory model is `nim/nvidia/nemotron-3-ultra-550b-a55b` via 9Router's
+OpenAI-compatible chat completions endpoint. There is no fallback model. The
+chat budget remains 500 AI attempts per process per day, including embedding;
+it resets on restart and is not a durable billing limit. Generation is bounded
+by 15 seconds and the remaining 18-second pipeline budget. Public failures are
+sanitized. Rebuild the catalog index after the V12–V13 catalog migrations so search
+uses the new descriptions. Demo products have no initial stock.
 
 After rollout, verify guest CSRF, a matching product with current price/stock,
 VI/EN text, close/open product details, mobile input/cart access and model outage

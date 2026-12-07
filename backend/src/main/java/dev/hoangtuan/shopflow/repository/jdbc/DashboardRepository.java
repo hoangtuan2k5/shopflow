@@ -93,9 +93,20 @@ public class DashboardRepository {
   public long lowStockProducts() {
     return jdbcTemplate.queryForObject(
         """
-        SELECT COUNT(*) FROM shopflow.products p LEFT JOIN shopflow.inventory_items i ON i.product_id = p.id
+        SELECT COUNT(*) FROM shopflow.products p
+        LEFT JOIN shopflow.inventory_items i ON i.product_id = p.id
         WHERE p.active AND p.low_stock_threshold IS NOT NULL
-          AND COALESCE(i.on_hand_stock, 0) - COALESCE(i.reserved_stock, 0) <= p.low_stock_threshold
+          AND (
+            (NOT EXISTS (SELECT 1 FROM shopflow.product_sizes ps WHERE ps.product_id = p.id)
+             AND COALESCE(i.on_hand_stock, 0) - COALESCE(i.reserved_stock, 0) <= p.low_stock_threshold)
+            OR EXISTS (
+              SELECT 1
+              FROM shopflow.product_sizes ps
+              LEFT JOIN shopflow.size_inventory_items si ON si.size_id = ps.id
+              WHERE ps.product_id = p.id
+                AND COALESCE(si.on_hand_stock, 0) - COALESCE(si.reserved_stock, 0) <= p.low_stock_threshold
+            )
+          )
         """,
         Long.class);
   }

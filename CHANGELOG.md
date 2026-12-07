@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0]
+
+### Added
+
+- **Product details**: add dedicated product pages with size and quantity selection, related products, and a size-aware cart and checkout (SF-160).
+- **Size-aware inventory**: track product sizes through stock adjustments, receiving, orders, delivery, and returns while retaining support for unsized products and historical orders (SF-160).
+- **Catalog**: add product categories and descriptions, including clearly labeled demo products (SF-160).
+
+### Changed
+
+- **Product advisory**: use 9Router for chat responses while retaining Gemini embeddings for catalog search (SF-160).
+
 ## [0.15.0]
 
 ### Changed

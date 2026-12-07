@@ -76,15 +76,36 @@ class CustomerIdentityMigrationTests {
             "payments",
             "stock_movements");
     var snapshots = new java.util.HashMap<String, java.util.List<java.util.Map<String, Object>>>();
-    for (String table : preservedTables)
-      snapshots.put(table, jdbc.queryForList("SELECT * FROM " + table + " ORDER BY id"));
+    for (String table : preservedTables) snapshots.put(table, preservedRows(table));
     var users = jdbc.queryForList("SELECT * FROM users ORDER BY id");
     var order = jdbc.queryForMap("SELECT * FROM orders");
     flyway(null).migrate();
     flyway(null).validate();
-    for (String table : preservedTables)
-      assertThat(jdbc.queryForList("SELECT * FROM " + table + " ORDER BY id"))
-          .isEqualTo(snapshots.get(table));
+    for (String table : preservedTables) {
+      var rows = preservedRows(table);
+      assertThat(rows).hasSameSizeAs(snapshots.get(table));
+      for (int i = 0; i < rows.size(); i++)
+        assertThat(rows.get(i)).containsAllEntriesOf(snapshots.get(table).get(i));
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT category FROM products WHERE id = ?", String.class, productId))
+        .isNotBlank();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT size_id FROM order_items WHERE order_id = ?", Long.class, orderId))
+        .isNull();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT size_label FROM order_items WHERE order_id = ?", String.class, orderId))
+        .isNull();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT size_id FROM stock_movements WHERE reference_id = ?", Long.class, orderId))
+        .isNull();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM product_sizes", Integer.class)).isZero();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM size_inventory_items", Integer.class))
+        .isZero();
     for (var user : users) {
       assertThat(jdbc.queryForMap("SELECT * FROM users WHERE id = ?", user.get("id")))
           .containsAllEntriesOf(user)
@@ -119,8 +140,8 @@ class CustomerIdentityMigrationTests {
             .load();
     h2.migrate();
     h2.validate();
-    assertThat(pg.info().current().getVersion().toString()).isEqualTo("10");
-    assertThat(h2.info().current().getVersion().toString()).isEqualTo("10");
+    assertThat(pg.info().current().getVersion().toString()).isEqualTo("13");
+    assertThat(h2.info().current().getVersion().toString()).isEqualTo("13");
   }
 
   @Test
@@ -298,6 +319,14 @@ class CustomerIdentityMigrationTests {
         }
       }
     }
+  }
+
+  private java.util.List<java.util.Map<String, Object>> preservedRows(String table) {
+    if (table.equals("products")) {
+      return jdbc.queryForList(
+          "SELECT id, name, price, active, low_stock_threshold, image_key, created_at FROM products WHERE name NOT LIKE '[Demo]%' ORDER BY id");
+    }
+    return jdbc.queryForList("SELECT * FROM " + table + " ORDER BY id");
   }
 
   private void assertRejected(Runnable action) {

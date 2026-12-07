@@ -26,6 +26,10 @@ import type { DeliveryDetails } from '@/api/account'
 import { Input } from '@/components/ui/input'
 
 interface CheckoutLine {
+  key?: string
+  sizeId?: number | null
+  sizeLabel?: string | null
+  availableQuantity?: number | null
   product: {
     id: number
     name: string
@@ -49,8 +53,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   submit: [values: CheckoutValues]
-  'update-quantity': [productId: number, quantity: number]
-  remove: [productId: number]
+  'update-quantity': [productId: number, quantity: number, sizeId: number | null]
+  remove: [productId: number, sizeId: number | null]
   'start-over': []
   pay: [result: SimulatedPaymentResult]
 }>()
@@ -161,9 +165,17 @@ const totalAmount = computed(() =>
   props.lines.reduce((total, line) => total + line.product.price * line.quantity, 0),
 )
 
-const insufficientByProduct = computed(
-  () => new Map((props.error?.insufficientItems ?? []).map((item) => [item.productId, item])),
-)
+const insufficientByLine = computed(() => {
+  const map = new Map<string, NonNullable<OrderErrorDetails['insufficientItems']>[number]>()
+  for (const item of props.error?.insufficientItems ?? []) {
+    const key =
+      item.sizeId !== undefined && item.sizeId !== null
+        ? `${item.productId}:${item.sizeId}`
+        : String(item.productId)
+    map.set(key, item)
+  }
+  return map
+})
 
 const unavailableProductIds = computed(() => new Set(props.error?.unavailableProductIds ?? []))
 
@@ -175,8 +187,10 @@ function formatCurrency(value: number) {
   return currency.format(value)
 }
 
-function lineError(productId: number) {
-  const insufficient = insufficientByProduct.value.get(productId)
+function lineError(productId: number, sizeId: number | null = null) {
+  const key = sizeId !== null ? `${productId}:${sizeId}` : String(productId)
+  const insufficient =
+    insufficientByLine.value.get(key) ?? insufficientByLine.value.get(String(productId))
   if (insufficient) {
     return t('checkout.review.onlyLeft', { stock: insufficient.availableStock })
   }
@@ -376,15 +390,27 @@ const submit = handleSubmit((values) => emit('submit', values))
         <div class="grid grid-cols-1 gap-3">
           <article
             v-for="line in props.lines"
-            :key="line.product.id"
+            :key="line.key ?? line.product.id"
             class="rounded-lg border border-border bg-background/70 p-4 transition-colors"
             :class="
-              lineError(line.product.id) ? 'border-destructive/45' : 'hover:border-primary/25'
+              lineError(line.product.id, line.sizeId ?? null)
+                ? 'border-destructive/45'
+                : 'hover:border-primary/25'
             "
           >
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <p class="truncate font-semibold">{{ line.product.name }}</p>
+                <p
+                  v-if="line.sizeId !== undefined && line.sizeId !== null"
+                  class="mt-0.5 text-xs font-medium text-muted-foreground"
+                >
+                  {{
+                    t('productDetail.sizeLabel', {
+                      label: line.sizeLabel ?? `#${line.sizeId}`,
+                    })
+                  }}
+                </p>
                 <p class="mt-1 text-sm tabular-nums text-muted-foreground">
                   {{ t('checkout.review.perItem', { price: formatCurrency(line.product.price) }) }}
                 </p>
@@ -393,7 +419,7 @@ const submit = handleSubmit((values) => emit('submit', values))
                 type="button"
                 class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive-muted hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 :aria-label="t('catalog.cartPanel.remove', { name: line.product.name })"
-                @click="emit('remove', line.product.id)"
+                @click="emit('remove', line.product.id, line.sizeId ?? null)"
               >
                 <IconTrash :size="17" :stroke-width="1.8" aria-hidden="true" />
               </button>
@@ -405,7 +431,9 @@ const submit = handleSubmit((values) => emit('submit', values))
                   class="grid size-8 place-items-center text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-40"
                   :disabled="line.quantity <= 1"
                   :aria-label="t('catalog.cartPanel.decrease', { name: line.product.name })"
-                  @click="emit('update-quantity', line.product.id, line.quantity - 1)"
+                  @click="
+                    emit('update-quantity', line.product.id, line.quantity - 1, line.sizeId ?? null)
+                  "
                 >
                   <IconMinus :size="15" :stroke-width="2" aria-hidden="true" />
                 </button>
@@ -415,8 +443,11 @@ const submit = handleSubmit((values) => emit('submit', values))
                 <button
                   type="button"
                   class="grid size-8 place-items-center text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                  :disabled="line.availableQuantity != null && line.quantity >= line.availableQuantity"
                   :aria-label="t('catalog.cartPanel.increase', { name: line.product.name })"
-                  @click="emit('update-quantity', line.product.id, line.quantity + 1)"
+                  @click="
+                    emit('update-quantity', line.product.id, line.quantity + 1, line.sizeId ?? null)
+                  "
                 >
                   <IconPlus :size="15" :stroke-width="2" aria-hidden="true" />
                 </button>
@@ -426,10 +457,10 @@ const submit = handleSubmit((values) => emit('submit', values))
               </p>
             </div>
             <p
-              v-if="lineError(line.product.id)"
+              v-if="lineError(line.product.id, line.sizeId ?? null)"
               class="mt-3 text-xs font-semibold text-destructive"
             >
-              {{ lineError(line.product.id) }}
+              {{ lineError(line.product.id, line.sizeId ?? null) }}
             </p>
           </article>
         </div>

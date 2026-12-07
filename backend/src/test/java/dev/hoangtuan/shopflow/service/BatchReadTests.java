@@ -38,7 +38,7 @@ class BatchReadTests {
     db.execute(
         "CREATE TABLE shopflow.orders (id bigint primary key, status text, delivery_status text, receiver_name text, city text, total_amount numeric, created_at timestamptz)");
     db.execute(
-        "CREATE TABLE shopflow.order_items (id bigint primary key, order_id bigint, product_id bigint, product_name text, quantity integer)");
+        "CREATE TABLE shopflow.order_items (id bigint primary key, order_id bigint, product_id bigint, product_name text, quantity integer, size_id bigint, size_label text)");
     db.execute(
         "CREATE TABLE shopflow.delivery_status_history (id bigint primary key, order_id bigint, from_status text, to_status text, changed_at timestamptz, changed_by text)");
     db.execute(
@@ -107,7 +107,10 @@ class BatchReadTests {
           i,
           "Receiver " + i,
           i);
-      db.update("INSERT INTO shopflow.order_items VALUES (?, ?, 7, 'Same product', 3)", i, i);
+      db.update(
+          "INSERT INTO shopflow.order_items (id, order_id, product_id, product_name, quantity) VALUES (?, ?, 7, 'Same product', 3)",
+          i,
+          i);
       db.update(
           "INSERT INTO shopflow.delivery_status_history VALUES (?, ?, 'NONE', 'PREPARING', now(), NULL)",
           i * 2,
@@ -149,10 +152,25 @@ class BatchReadTests {
   }
 
   @Test
+  void deliveryKeepsDifferentSizesOfSameProductSeparate() {
+    seed(1);
+    db.update("UPDATE shopflow.order_items SET size_id = 10, size_label = 'M' WHERE id = 1");
+    db.update(
+        "INSERT INTO shopflow.order_items (id, order_id, product_id, product_name, quantity, size_id, size_label) "
+            + "VALUES (2, 1, 7, 'Same product', 2, 11, 'L')");
+    var items = deliveries.getDeliveries().getFirst().items();
+    assertThat(items).hasSize(2);
+    assertThat(items).extracting(i -> i.sizeLabel()).containsExactly("M", "L");
+    assertThat(items).extracting(i -> i.quantity()).containsExactly(3, 2);
+  }
+
+  @Test
   void preservesGroupingOrderStatusesAndEmptyChildren() {
     seed(2);
-    db.update("INSERT INTO shopflow.order_items VALUES (101, 1, 7, 'Same product', 4)");
-    db.update("INSERT INTO shopflow.order_items VALUES (102, 1, 7, 'Other snapshot', 5)");
+    db.update(
+        "INSERT INTO shopflow.order_items (id, order_id, product_id, product_name, quantity) VALUES (101, 1, 7, 'Same product', 4)");
+    db.update(
+        "INSERT INTO shopflow.order_items (id, order_id, product_id, product_name, quantity) VALUES (102, 1, 7, 'Other snapshot', 5)");
     db.update(
         "INSERT INTO shopflow.return_requests VALUES (101, 1, 'REQUESTED', NULL, false, now(), now())");
     db.update(

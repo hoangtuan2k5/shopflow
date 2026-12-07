@@ -5,6 +5,8 @@ export type ReturnStatus = 'REQUESTED' | 'APPROVED' | 'RESTOCKED' | 'REJECTED'
 export interface ReturnItem {
   orderItemId: number
   productId: number
+  sizeId?: number | null
+  sizeLabel?: string | null
   productName: string
   quantity: number
 }
@@ -23,6 +25,8 @@ export interface ReturnRequest {
 export interface ReturnableItem {
   orderItemId: number
   productId: number
+  sizeId?: number | null
+  sizeLabel?: string | null
   productName: string
   quantity: number
   returnedQuantity: number

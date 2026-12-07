@@ -2,6 +2,7 @@ import { request } from './httpClient'
 
 export interface SupplierReceivingRequest {
   productId: number
+  sizeId?: number | null
   quantity: number
   supplierName: string | null
   note: string | null
@@ -10,6 +11,8 @@ export interface SupplierReceivingRequest {
 export interface SupplierReceivingResponse {
   id: number
   productId: number
+  sizeId?: number | null
+  sizeLabel?: string | null
   productName: string
   quantity: number
   supplierName: string | null
@@ -28,9 +31,10 @@ export interface ReceivingErrorDetails {
 }
 
 export function createReceiving(receiving: SupplierReceivingRequest) {
+  const { sizeId, ...rest } = receiving
   return request<SupplierReceivingResponse>({
     method: 'POST',
     url: '/receivings',
-    data: receiving,
+    data: sizeId != null ? { ...rest, sizeId } : rest,
   })
 }

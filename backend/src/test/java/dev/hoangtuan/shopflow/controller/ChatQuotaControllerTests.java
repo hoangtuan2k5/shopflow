@@ -5,7 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import dev.hoangtuan.shopflow.integration.ai.GemmaClient;
+import dev.hoangtuan.shopflow.integration.ai.NineRouterClient;
 import dev.hoangtuan.shopflow.service.CatalogSearch;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class ChatQuotaControllerTests {
   @Autowired MockMvc mvc;
   @MockitoBean CatalogSearch search;
-  @MockitoBean GemmaClient gemma;
+  @MockitoBean NineRouterClient gemma;
 
   @Test
   void exhaustedQuotaReturnsRetryAfterWithoutEmbeddingOrGeneration() throws Exception {

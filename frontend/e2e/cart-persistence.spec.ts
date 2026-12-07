@@ -220,6 +220,7 @@ test('A 401 clears checkout PII but retains cart items for the next account', as
   await page.getByRole('button', { name: 'Place order', exact: true }).click()
   await expect(page).toHaveURL(/\/login/)
   expect(new URL(page.url()).searchParams.get('redirect')).toBe('/customer?checkout=1')
+  await expect(page.getByLabel('Username')).toBeVisible()
   await mockSession(page, 'WAREHOUSE')
   await page.goto('/customer?checkout=1')
   await expect(page.getByLabel('Customer name')).toHaveValue('')

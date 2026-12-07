@@ -16,7 +16,7 @@ export interface CreateOrderRequest {
     city: string
   }
   paymentMethod: PaymentMethod
-  items: Array<{ productId: number; quantity: number }>
+  items: Array<{ productId: number; quantity: number; sizeId?: number }>
 }
 
 export interface OrderResponse {
@@ -42,6 +42,8 @@ export interface OrderResponse {
   items: Array<{
     productId: number
     productName: string
+    sizeId?: number | null
+    sizeLabel?: string | null
     unitPrice: number
     quantity: number
     lineTotal: number
@@ -56,6 +58,7 @@ export interface OrderErrorDetails {
   unavailableProductIds?: number[]
   insufficientItems?: Array<{
     productId: number
+    sizeId?: number | null
     requestedQuantity: number
     availableStock: number
   }>

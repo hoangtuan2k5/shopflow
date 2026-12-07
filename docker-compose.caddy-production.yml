@@ -1,0 +1,4 @@
+services:
+  frontend:
+    volumes:
+      - /opt/shopflow/frontend/Caddyfile:/etc/caddy/Caddyfile:ro

@@ -12,13 +12,27 @@ public final class ProductDto {
   public record ListItem(
       Long id, String name, BigDecimal price, StockStatus stockStatus, String imageUrl) {}
 
+  public record SizeOption(Long id, String label, int availableQuantity) {}
+
   public record Detail(
       Long id,
       String name,
       String description,
       BigDecimal price,
       StockStatus stockStatus,
-      String imageUrl) {}
+      String imageUrl,
+      List<SizeOption> sizes,
+      List<ListItem> relatedProducts) {
+    public Detail(
+        Long id,
+        String name,
+        String description,
+        BigDecimal price,
+        StockStatus stockStatus,
+        String imageUrl) {
+      this(id, name, description, price, stockStatus, imageUrl, List.of(), List.of());
+    }
+  }
 
   public enum StockStatus {
     IN_STOCK,

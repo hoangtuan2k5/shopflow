@@ -74,7 +74,7 @@ test('Scroll loads 20, 40, 45 products without duplicate requests or moving exis
   await expect(cards).toHaveCount(45)
   await expect(page.getByText('You have reached the end of the products.')).toBeVisible()
   expect(state.requests.map((r) => r.after)).toEqual([0, 20, 40])
-  expect(new Set(await cards.locator('button.text-left').allTextContents()).size).toBe(45)
+  expect(new Set(await cards.locator('a.text-left').allTextContents()).size).toBe(45)
   await expect(page.getByRole('button', { name: 'Load more', exact: true })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

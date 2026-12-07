@@ -61,8 +61,7 @@ shopflow:
     bucket: ${R2_BUCKET:dev-products}
     public-base-url: ${R2_PUBLIC_BASE_URL:https://media.example.invalid}
   chat:
-    model: gemma-4-31b-it
-    fallback-model: gemma-4-26b-a4b-it
+    model: nim/nvidia/nemotron-3-ultra-550b-a55b
     daily-limit: 500
     score-floor: 0.70
   qdrant:
@@ -70,6 +69,9 @@ shopflow:
     api-key: ${QDRANT_API_KEY:}
     dimensions: 768
     collection: products
+  router:
+    base-url: ${NINE_ROUTER_BASE_URL:https://9router.hoangchieunguyentuan.id.vn/v1}
+    api-key: ${NINE_ROUTER_API_KEY:}
   gemini:
     base-url: https://generativelanguage.googleapis.com/v1beta
     api-key: ${GEMINI_API_KEY:}

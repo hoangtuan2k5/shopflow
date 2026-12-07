@@ -66,7 +66,7 @@ public class ReturnRepository {
   public List<ReturnableItemResponse> returnableItems(Long orderId) {
     return jdbcTemplate.query(
         """
-        SELECT oi.id AS order_item_id, oi.product_id, oi.product_name, oi.quantity,
+        SELECT oi.id AS order_item_id, oi.product_id, oi.size_id, oi.size_label, oi.product_name, oi.quantity,
                COALESCE(r.returned_quantity, 0) AS returned_quantity
         FROM shopflow.order_items oi
         LEFT JOIN (
@@ -86,6 +86,8 @@ public class ReturnRepository {
           return new ReturnableItemResponse(
               resultSet.getLong("order_item_id"),
               resultSet.getLong("product_id"),
+              resultSet.getObject("size_id", Long.class),
+              resultSet.getString("size_label"),
               resultSet.getString("product_name"),
               quantity,
               returnedQuantity,
@@ -98,7 +100,7 @@ public class ReturnRepository {
   public List<ReturnItemResponse> items(Long returnId) {
     return jdbcTemplate.query(
         """
-        SELECT ri.order_item_id, oi.product_id, oi.product_name, ri.quantity
+        SELECT ri.order_item_id, oi.product_id, oi.size_id, oi.size_label, oi.product_name, ri.quantity
         FROM shopflow.return_request_items ri
         JOIN shopflow.order_items oi ON oi.id = ri.order_item_id
         WHERE ri.return_request_id = ?
@@ -108,6 +110,8 @@ public class ReturnRepository {
             new ReturnItemResponse(
                 resultSet.getLong("order_item_id"),
                 resultSet.getLong("product_id"),
+                resultSet.getObject("size_id", Long.class),
+                resultSet.getString("size_label"),
                 resultSet.getString("product_name"),
                 resultSet.getInt("quantity")),
         returnId);
@@ -121,7 +125,7 @@ public class ReturnRepository {
           var statement =
               connection.prepareStatement(
                   """
-          SELECT ri.return_request_id, ri.order_item_id, oi.product_id, oi.product_name, ri.quantity
+          SELECT ri.return_request_id, ri.order_item_id, oi.product_id, oi.size_id, oi.size_label, oi.product_name, ri.quantity
           FROM shopflow.return_request_items ri JOIN shopflow.order_items oi ON oi.id = ri.order_item_id
           WHERE ri.return_request_id = ANY (?) ORDER BY ri.return_request_id, ri.id
           """);
@@ -136,6 +140,8 @@ public class ReturnRepository {
                         new ReturnItemResponse(
                             rs.getLong("order_item_id"),
                             rs.getLong("product_id"),
+                            rs.getObject("size_id", Long.class),
+                            rs.getString("size_label"),
                             rs.getString("product_name"),
                             rs.getInt("quantity"))));
     return result;
@@ -149,7 +155,7 @@ public class ReturnRepository {
           var statement =
               connection.prepareStatement(
                   """
-          SELECT oi.order_id, oi.id AS order_item_id, oi.product_id, oi.product_name, oi.quantity,
+          SELECT oi.order_id, oi.id AS order_item_id, oi.product_id, oi.size_id, oi.size_label, oi.product_name, oi.quantity,
                  COALESCE(r.returned_quantity, 0) AS returned_quantity
           FROM shopflow.order_items oi
           LEFT JOIN (
@@ -177,6 +183,8 @@ public class ReturnRepository {
                       new ReturnableItemResponse(
                           rs.getLong("order_item_id"),
                           rs.getLong("product_id"),
+                          rs.getObject("size_id", Long.class),
+                          rs.getString("size_label"),
                           rs.getString("product_name"),
                           quantity,
                           returned,
@@ -326,14 +334,51 @@ public class ReturnRepository {
         productId);
   }
 
-  public void recordRestock(Long productId, int quantity, Long returnId) {
+  public void lockSize(Long sizeId) {
+    jdbcTemplate.query(
+        "SELECT id FROM shopflow.product_sizes WHERE id = ? FOR UPDATE",
+        (resultSet, rowNumber) -> resultSet.getLong("id"),
+        sizeId);
+  }
+
+  public Integer findSizeOnHandStockForUpdate(Long sizeId) {
+    List<Integer> onHandStock =
+        jdbcTemplate.query(
+            """
+            SELECT on_hand_stock
+            FROM shopflow.size_inventory_items
+            WHERE size_id = ?
+            FOR UPDATE
+            """,
+            (resultSet, rowNumber) -> resultSet.getInt("on_hand_stock"),
+            sizeId);
+    return onHandStock.isEmpty() ? null : onHandStock.getFirst();
+  }
+
+  public void createSizeInventory(Long sizeId) {
+    jdbcTemplate.update("INSERT INTO shopflow.size_inventory_items (size_id) VALUES (?)", sizeId);
+  }
+
+  public void updateSizeStock(Long sizeId, int onHandStock) {
+    jdbcTemplate.update(
+        """
+        UPDATE shopflow.size_inventory_items
+        SET on_hand_stock = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE size_id = ?
+        """,
+        onHandStock,
+        sizeId);
+  }
+
+  public void recordRestock(Long productId, Long sizeId, int quantity, Long returnId) {
     jdbcTemplate.update(
         """
         INSERT INTO shopflow.stock_movements
-            (product_id, type, quantity, reference_type, reference_id)
-        VALUES (?, 'RETURN_RESTOCK', ?, 'RETURN', ?)
+            (product_id, size_id, type, quantity, reference_type, reference_id)
+        VALUES (?, ?, 'RETURN_RESTOCK', ?, 'RETURN', ?)
         """,
         productId,
+        sizeId,
         quantity,
         returnId);
   }

@@ -990,6 +990,13 @@
           "type" : "integer",
           "format" : "int64"
         },
+        "sizeId" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "sizeLabel" : {
+          "type" : "string"
+        },
         "productName" : {
           "type" : "string"
         },
@@ -1098,6 +1105,13 @@
           "type" : "integer",
           "format" : "int64"
         },
+        "sizeId" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "sizeLabel" : {
+          "type" : "string"
+        },
         "productName" : {
           "type" : "string"
         },
@@ -1151,6 +1165,10 @@
           "type" : "integer",
           "format" : "int64"
         },
+        "sizeId" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
         "quantity" : {
           "type" : "integer",
           "format" : "int32"
@@ -1174,6 +1192,13 @@
         "productId" : {
           "type" : "integer",
           "format" : "int64"
+        },
+        "sizeId" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "sizeLabel" : {
+          "type" : "string"
         },
         "productName" : {
           "type" : "string"
@@ -1266,6 +1291,10 @@
       "type" : "object",
       "properties" : {
         "productId" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "sizeId" : {
           "type" : "integer",
           "format" : "int64"
         },
@@ -1414,6 +1443,10 @@
           "type" : "string",
           "maxLength" : 500,
           "minLength" : 0
+        },
+        "sizeId" : {
+          "type" : "integer",
+          "format" : "int64"
         }
       },
       "required" : [ "delta", "reason" ]
@@ -1699,6 +1732,13 @@
           "type" : "integer",
           "format" : "int64"
         },
+        "sizeId" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "sizeLabel" : {
+          "type" : "string"
+        },
         "productName" : {
           "type" : "string"
         },
@@ -1759,6 +1799,13 @@
         "productId" : {
           "type" : "integer",
           "format" : "int64"
+        },
+        "sizeId" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "sizeLabel" : {
+          "type" : "string"
         },
         "productName" : {
           "type" : "string"
@@ -1841,6 +1888,34 @@
         },
         "imageUrl" : {
           "type" : "string"
+        },
+        "sizes" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/components/schemas/SizeOption"
+          }
+        },
+        "relatedProducts" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/components/schemas/ListItem"
+          }
+        }
+      }
+    },
+    "SizeOption" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "label" : {
+          "type" : "string"
+        },
+        "availableQuantity" : {
+          "type" : "integer",
+          "format" : "int32"
         }
       }
     },

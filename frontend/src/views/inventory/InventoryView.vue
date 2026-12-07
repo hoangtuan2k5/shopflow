@@ -34,6 +34,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  applyAdjustmentToInventory,
+  applyReceivingToInventory,
+  applyThresholdToInventory,
+  formatInventoryItemName,
+  inventoryRowKey,
+} from './inventoryRows'
 
 const { t } = useI18n()
 const inventoryKey = ['inventory'] as const
@@ -108,61 +115,83 @@ const lowStockCount = computed(
   () => inventoryQuery.data.value?.filter((item) => item.lowStock).length ?? 0,
 )
 
+async function invalidateProductCaches(productId: number) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['products', 'detail', productId] }),
+    queryClient.invalidateQueries({ queryKey: ['products', 'pages'] }),
+  ])
+}
+
 const adjustmentMutation = useMutation({
-  mutationFn: ({ productId, change }: { productId: number; change: number }) =>
-    adjustStock(productId, { delta: change, reason: reason.value.trim() }),
-  onSuccess: (updated) => {
+  mutationFn: ({
+    productId,
+    sizeId,
+    change,
+  }: {
+    productId: number
+    sizeId: number | null
+    change: number
+  }) =>
+    adjustStock(productId, {
+      delta: change,
+      reason: reason.value.trim(),
+      ...(sizeId !== null ? { sizeId } : {}),
+    }),
+  onSuccess: async (updated) => {
     queryClient.setQueryData<InventoryItem[]>(inventoryKey, (items) =>
-      items?.map((item) => (item.productId === updated.productId ? updated : item)),
+      applyAdjustmentToInventory(items, updated),
     )
-    successMessage.value = t('inventory.successAdjusted', { product: updated.productName })
+    successMessage.value = t('inventory.successAdjusted', {
+      product: formatInventoryItemName(updated),
+    })
     selectedItem.value = null
+    await invalidateProductCaches(updated.productId)
   },
 })
 
 const receivingMutation = useMutation({
   mutationFn: ({
     productId,
+    sizeId,
     quantity,
     supplierName,
     note,
   }: {
     productId: number
+    sizeId: number | null
     quantity: number
     supplierName: string | null
     note: string | null
-  }) => createReceiving({ productId, quantity, supplierName, note }),
+  }) =>
+    createReceiving({
+      productId,
+      ...(sizeId !== null ? { sizeId } : {}),
+      quantity,
+      supplierName,
+      note,
+    }),
   onSuccess: async (received) => {
     queryClient.setQueryData<InventoryItem[]>(inventoryKey, (items) =>
-      items?.map((item) =>
-        item.productId === received.productId
-          ? {
-              ...item,
-              onHandStock: received.onHandStock,
-              reservedStock: received.reservedStock,
-              availableStock: received.availableStock,
-              lowStock:
-                item.lowStockThreshold !== null &&
-                received.availableStock <= item.lowStockThreshold,
-            }
-          : item,
-      ),
+      applyReceivingToInventory(items, received),
     )
     successMessage.value = t('inventory.successReceived', {
       quantity: received.quantity,
-      product: received.productName,
+      product: formatInventoryItemName(received),
     })
     receivingItem.value = null
-    await queryClient.invalidateQueries({ queryKey: inventoryKey })
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: inventoryKey }),
+      invalidateProductCaches(received.productId),
+    ])
   },
 })
 
 const thresholdMutation = useMutation({
   mutationFn: ({ productId, threshold }: { productId: number; threshold: number | null }) =>
     updateLowStockThreshold(productId, { lowStockThreshold: threshold }),
-  onSuccess: (updated) => {
+  onSuccess: async (updated) => {
     queryClient.setQueryData<InventoryItem[]>(inventoryKey, (items) =>
-      items?.map((item) => (item.productId === updated.productId ? updated : item)),
+      applyThresholdToInventory(items, updated),
     )
     successMessage.value =
       updated.lowStockThreshold === null
@@ -172,6 +201,7 @@ const thresholdMutation = useMutation({
             threshold: updated.lowStockThreshold,
           })
     thresholdItem.value = null
+    await invalidateProductCaches(updated.productId)
   },
 })
 
@@ -279,6 +309,7 @@ function submitAdjustment() {
   formErrors.value = {}
   adjustmentMutation.mutate({
     productId: selectedItem.value!.productId,
+    sizeId: selectedItem.value!.sizeId ?? null,
     change: result.data.delta,
   })
 }
@@ -301,6 +332,7 @@ function submitReceiving() {
   receivingFormErrors.value = {}
   receivingMutation.mutate({
     productId: receivingItem.value!.productId,
+    sizeId: receivingItem.value!.sizeId ?? null,
     quantity: result.data.quantity,
     supplierName: result.data.supplierName === '' ? null : result.data.supplierName.trim(),
     note: result.data.note === '' ? null : result.data.note.trim(),
@@ -427,12 +459,18 @@ function isReceivingErrorDetails(value: unknown): value is ReceivingErrorDetails
       <ul :aria-label="t('inventory.listLabel')" class="divide-y lg:min-w-[50rem]">
         <li
           v-for="item in inventoryQuery.data.value"
-          :key="item.productId"
+          :key="inventoryRowKey(item)"
           class="grid gap-4 p-5 lg:grid-cols-[minmax(10rem,2fr)_repeat(3,minmax(4rem,1fr))_21rem] lg:items-center"
         >
           <div class="min-w-0">
             <p class="flex items-center gap-2 font-semibold text-primary">
               <span class="truncate">{{ item.productName }}</span>
+              <span
+                v-if="item.sizeLabel"
+                class="shrink-0 rounded-md border border-border bg-muted px-2 py-0.5 text-xs font-semibold text-foreground"
+              >
+                {{ t('inventory.sizeBadge', { size: item.sizeLabel }) }}
+              </span>
               <span
                 v-if="item.lowStock"
                 class="shrink-0 rounded-full bg-destructive-muted px-2 py-0.5 text-xs font-semibold text-destructive"
@@ -494,7 +532,9 @@ function isReceivingErrorDetails(value: unknown): value is ReceivingErrorDetails
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {{ t('inventory.adjustDialog.title', { product: selectedItem?.productName }) }}
+            {{
+              t('inventory.adjustDialog.title', { product: formatInventoryItemName(selectedItem) })
+            }}
           </DialogTitle>
           <DialogDescription>
             {{ t('inventory.adjustDialog.description') }}
@@ -596,7 +636,11 @@ function isReceivingErrorDetails(value: unknown): value is ReceivingErrorDetails
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {{ t('inventory.receivingDialog.title', { product: receivingItem?.productName }) }}
+            {{
+              t('inventory.receivingDialog.title', {
+                product: formatInventoryItemName(receivingItem),
+              })
+            }}
           </DialogTitle>
           <DialogDescription>
             {{ t('inventory.receivingDialog.description') }}

@@ -33,6 +33,10 @@ jobs:
         working-directory: .
         run: python3 scripts/test-deploy-stdin.py
 
+      - name: Verify production Caddy preservation
+        working-directory: .
+        run: python3 scripts/test-deploy-caddy.py
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -115,17 +119,22 @@ jobs:
             git init
             git remote add origin https://github.com/hoangtuan2k5/shopflow.git
           fi
-          git fetch --prune origin main
-          git checkout -B main -f origin/main
-          git reset --hard origin/main
           test -f .env
-          if docker compose --env-file .env -f docker-compose.prod.yml ps --status running -q postgres | grep -q .; then
-            docker compose --env-file .env -f docker-compose.prod.yml --profile validation build flyway </dev/null
-            docker compose --env-file .env -f docker-compose.prod.yml --profile validation run --rm --no-deps flyway validate -ignoreMigrationPatterns='*:pending' </dev/null
+          test -f frontend/Caddyfile
+          git fetch --prune origin main
+          release_dir=/opt/shopflow-release
+          if [ ! -d "$release_dir/.git" ] && [ ! -f "$release_dir/.git" ]; then
+            git worktree add --detach "$release_dir" origin/main
           fi
-          docker compose --env-file .env -f docker-compose.prod.yml up -d --build --remove-orphans --wait
+          git -C "$release_dir" checkout --detach -f origin/main
+          cd "$release_dir"
+          if docker compose -p shopflow --env-file /opt/shopflow/.env -f docker-compose.prod.yml -f docker-compose.caddy-production.yml ps --status running -q postgres | grep -q .; then
+            docker compose -p shopflow --env-file /opt/shopflow/.env -f docker-compose.prod.yml -f docker-compose.caddy-production.yml --profile validation build flyway </dev/null
+            docker compose -p shopflow --env-file /opt/shopflow/.env -f docker-compose.prod.yml -f docker-compose.caddy-production.yml --profile validation run --rm --no-deps flyway validate -ignoreMigrationPatterns='*:pending' </dev/null
+          fi
+          docker compose -p shopflow --env-file /opt/shopflow/.env -f docker-compose.prod.yml -f docker-compose.caddy-production.yml up -d --build --remove-orphans --wait
           curl --fail --silent --show-error --connect-timeout 5 --max-time 10 https://shopflow.hoangtuan.dev/healthz >/dev/null
-          docker compose --env-file .env -f docker-compose.prod.yml exec -T frontend wget --spider --quiet http://127.0.0.1:2019/config/ </dev/null
-          docker compose --env-file .env -f docker-compose.prod.yml exec -T backend curl --fail --silent http://127.0.0.1:8080/actuator/health >/dev/null </dev/null
-          docker compose --env-file .env -f docker-compose.prod.yml ps
+          docker compose -p shopflow --env-file /opt/shopflow/.env -f docker-compose.prod.yml -f docker-compose.caddy-production.yml exec -T frontend wget --spider --quiet http://127.0.0.1:2019/config/ </dev/null
+          docker compose -p shopflow --env-file /opt/shopflow/.env -f docker-compose.prod.yml -f docker-compose.caddy-production.yml exec -T backend curl --fail --silent http://127.0.0.1:8080/actuator/health >/dev/null </dev/null
+          docker compose -p shopflow --env-file /opt/shopflow/.env -f docker-compose.prod.yml -f docker-compose.caddy-production.yml ps
           REMOTE

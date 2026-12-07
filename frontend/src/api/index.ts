@@ -23,7 +23,7 @@ export type {
 export { getOpenApiDocument } from './openApi'
 export type { OpenApiDocument, OpenApiInfo, OpenApiTag } from './openApi'
 export { getProductById, getProducts, uploadProductImage } from './catalog'
-export type { ProductDetail, ProductListItem, StockStatus } from './catalog'
+export type { ProductDetail, ProductListItem, ProductSize, StockStatus } from './catalog'
 export { adjustStock, getInventory, updateLowStockThreshold } from './inventory'
 export type {
   InventoryErrorDetails,
