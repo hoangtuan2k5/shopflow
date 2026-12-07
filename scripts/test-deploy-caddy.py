@@ -40,13 +40,17 @@ class DeployCaddyTests(unittest.TestCase):
             start = WORKFLOW.index('          test -f .env\n')
             end = WORKFLOW.index('          if docker compose ', start)
             commands = '\n'.join(line[10:] for line in WORKFLOW[start:end].splitlines())
-            commands = commands.replace('/opt/shopflow-release', str(root / 'shopflow-release'))
-            for _ in range(2):
-                subprocess.run(['bash', '-eu'], input=commands, cwd=production,
-                               text=True, check=True, capture_output=True)
+            commands = commands.replace('/opt/shopflow/release', str(production / 'release'))
+            root.chmod(0o555)
+            try:
+                for _ in range(2):
+                    subprocess.run(['bash', '-eu'], input=commands, cwd=production,
+                                   text=True, check=True, capture_output=True)
+            finally:
+                root.chmod(0o700)
             self.assertEqual(caddy.read_text(), 'live caddy\n')
             self.assertEqual(compose.read_text(), 'live compose\n')
-            self.assertEqual((root / 'shopflow-release/frontend/Caddyfile').read_text(),
+            self.assertEqual((production / 'release/frontend/Caddyfile').read_text(),
                              'tracked caddy\n')
 
     def test_compose_mounts_live_caddy_in_existing_project(self):

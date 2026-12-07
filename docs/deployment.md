@@ -15,8 +15,8 @@ DB_PASSWORD=replace-with-a-long-random-password
 ```
 
 Keep the production Caddy configuration at `/opt/shopflow/frontend/Caddyfile`.
-The deploy job leaves `/opt/shopflow` unchanged, checks out `origin/main` in
-`/opt/shopflow-release`, and mounts that Caddyfile into the frontend. It uses
+The deploy job preserves the existing checkout, checks out `origin/main` in
+`/opt/shopflow/release`, and mounts that Caddyfile into the frontend. It uses
 the existing `shopflow` Compose project and environment file:
 
 ```bash
