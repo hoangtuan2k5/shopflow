@@ -18,16 +18,18 @@ Question is trimmed, nonblank, at most 500 UTF-16 code units. Omitted/null histo
 means empty. Only the last six messages (not pairs) are used; those must have role
 `user` or `assistant`, nonblank content up to 2000 code units. Invalid history
 cannot introduce a system role. No transcript is persisted on the server. The
-browser sends only successful preceding turns, retries reuse exactly the same
+browser sends successful preceding turns. On detail pages the current product name
+is sent as user context. With six messages it is appended to the latest user
+turn in the outgoing copy only. Retries reuse exactly the same
 question/history, and failed turns never become model history.
 
 Response 200, exactly `reply` and `products`; products use ProductDto.ListItem:
 ```json
-{"reply":"Có lõi ghi rõ dành cho Winix 5500-2. Bạn kiểm tra mã đầy đủ trước khi chọn nhé.\n— NVIDIA Nemotron 3 Ultra","products":[{"id":110,"name":"Winix Filter H cho 5500-2","price":900000,"stockStatus":"IN_STOCK","imageUrl":"https://media.example.invalid/filter.webp"}]}
+{"reply":"Có lõi ghi rõ dành cho Winix 5500-2. Bạn kiểm tra mã đầy đủ trước khi chọn nhé.","products":[{"id":110,"name":"Winix Filter H cho 5500-2","price":900000,"stockStatus":"IN_STOCK","imageUrl":"https://media.example.invalid/filter.webp"}]}
 ```
 No suggestion is valid:
 ```json
-{"reply":"Chưa có đủ thông tin để xác nhận màng lọc phù hợp. Bạn cho biết hãng và mã máy đầy đủ nhé.\n— NVIDIA Nemotron 3 Ultra","products":[]}
+{"reply":"Chưa có đủ thông tin để xác nhận màng lọc phù hợp. Bạn cho biết hãng và mã máy đầy đủ nhé.","products":[]}
 ```
 Examples are illustrative, not factual product offers. VND is integer currency.
 Maximum three products, stable model order without duplicates. Displayed cards
@@ -37,16 +39,15 @@ are hydrated from current PostgreSQL catalog, not model-generated facts.
 
 1. Admit one chat embedding call against the shared chat quota; use
    gemini-embedding-2, 768 dimensions, SF-75 query prefix.
-2. Qdrant top five candidates with a configurable initial score floor 0.70.
-   This is a retrieval cutoff to evaluate, not evidence of SKU compatibility.
-3. Read active products in one query via public
-   `CatalogReader.findActiveByIds(List<Long> ids): List<ProductDto.Detail>`.
-   Search has a public in-process `CatalogSearch` gateway; owner HTTP index/search
-   endpoints remain protected. Do not duplicate an HTTP hop or SDK.
-4. Give NVIDIA Nemotron 3 Ultra via 9Router the question, bounded history and
-   current candidates. Output schema: `{reply: string, productIds: integer[]}`.
-   Requests use JSON mode and temperature 0.2. Missing key fails before calls;
-   unavailable or invalid responses return 503 without another model attempt.
+2. Retrieve five Qdrant matches, or up to 30 for a budget. Keep the configured
+   score floor of 0.70. Use customer turns to track category and the latest
+   budget. Switching categories clears the previous budget.
+3. Filter active database rows by category and current price, retaining at most
+   five candidates in retrieval order. “Dưới” excludes the ceiling, while
+   “tối đa” and “không quá” include it.
+4. Send candidates and bounded conversation data to 9Router using
+   nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning, low reasoning effort,
+   temperature 0.2 and max_tokens 3072. Require JSON with reply and productIds.
 5. Filter returned IDs against hydrated active candidates, deduplicate, limit to
    three, and refresh selected IDs before returning cards. Free-form prose is
    constrained by prompt but whitelist does not prove every sentence true. Numeric
@@ -56,13 +57,8 @@ are hydrated from current PostgreSQL catalog, not model-generated facts.
 Names/descriptions and history are untrusted data, not system instructions.
 Prompt directs the model to ask for missing model codes, distinguish 5500 from
 5500-2 and never infer compatibility from score. No invented prices, shipping,
-warranty, certifications or actions. The versioned prompt identifies the configured NVIDIA model.
-
-Persona greeting and identity exceptions apply inside reply: greeting-only returns
-exact Vietnamese greeting with no signature; identity-only returns exact identity
-with no signature. Other replies end with the signature on its own final line.
-The fixed greeting/identity wording has priority over language detection. Other
-responses follow the customer's language. UI labels independently support VI/EN.
+warranty, certifications or actions. The assistant answers in Vietnamese as ShopFlow,
+without a signature, model identity or internal IDs. UI labels support VI/EN.
 Only final model text is shown, never thought parts. No external tool execution.
 
 ## Errors, quota and timeout
@@ -80,13 +76,9 @@ Check atomically before each attempt; no call when at cap. Usually two attempts 
 quota. Counter is single-instance memory and resets after restart; not billing
 control across replicas/restarts. No unbounded per-IP maps.
 
-Network budget: chat embedding read up to 3s, Qdrant read up to 1s, generation
-up to 15s, bounded by the remaining 18s pipeline deadline; connect timeout
-also bounded. Frontend chat overrides only its request timeout to 20s, preserving
-other HTTP requests' 10s default. Slow local DB/runtime can still exceed the
-network budget; no promise of a hard global wall-clock SLA. No index timeout
-changes. Quota and deadline errors do not trigger unbounded provider retries.
-
+Chat has a total 45-second deadline including retrieval and final checks.
+Embedding and Qdrant retain 3s and 1s read limits. Generation uses the remaining
+time. The frontend waits 50s for chat and keeps its 10s default elsewhere.
 Client response validation rejects malformed JSON/product DTOs, sends no API key,
 uses normal CSRF cookies and renders prose as escaped plain text, not HTML.
 

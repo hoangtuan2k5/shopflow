@@ -17,8 +17,8 @@ class ChatServiceQuotaTests {
     var search = mock(CatalogSearch.class);
     var catalog = mock(CatalogReader.class);
     var client = mock(NineRouterClient.class);
-    when(search.search(anyString())).thenReturn(List.of());
-    when(catalog.findActiveByIds(anyList())).thenReturn(List.of());
+    when(search.search(anyString(), anyInt())).thenReturn(List.of());
+    when(catalog.findActiveByIds(anyList(), any())).thenReturn(List.of());
     when(client.generate(anyString(), any(), anyList(), any(Duration.class)))
         .thenThrow(new ChatUnavailableException());
     var service = new ChatService(search, catalog, client, new ChatQuotaGuard(3), "model", 0.7);
@@ -29,6 +29,6 @@ class ChatServiceQuotaTests {
             eq("model"),
             any(),
             anyList(),
-            argThat(t -> !t.isNegative() && t.compareTo(Duration.ofSeconds(15)) <= 0));
+            argThat(t -> !t.isNegative() && t.compareTo(Duration.ofSeconds(45)) <= 0));
   }
 }

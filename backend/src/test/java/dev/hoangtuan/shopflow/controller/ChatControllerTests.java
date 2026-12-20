@@ -7,12 +7,14 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import dev.hoangtuan.shopflow.dto.catalog.ProductDto;
 import dev.hoangtuan.shopflow.exception.chat.ChatUnavailableException;
 import dev.hoangtuan.shopflow.integration.ai.NineRouterClient;
 import dev.hoangtuan.shopflow.model.chat.ModelReply;
 import dev.hoangtuan.shopflow.service.CatalogSearch;
 import java.time.Duration;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,17 +26,22 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.transaction.annotation.Transactional;
 
 @ActiveProfiles("test")
 @SpringBootTest(properties = "shopflow.chat.daily-limit=500")
 @AutoConfigureMockMvc
-@Transactional
 class ChatControllerTests {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @MockitoBean CatalogSearch search;
   @MockitoBean NineRouterClient gemma;
+
+  @AfterEach
+  void removeFixtures() {
+    jdbc.update("DELETE FROM shopflow.inventory_items WHERE product_id=80001");
+    jdbc.update(
+        "DELETE FROM shopflow.products WHERE id IN (80001,80002,80004) OR id BETWEEN 81001 AND 81006");
+  }
 
   @BeforeEach
   void setup() {
@@ -42,12 +49,11 @@ class ChatControllerTests {
         "INSERT INTO shopflow.products(id,name,description,price,active) VALUES (80001,'Filter A','For machine A',123000,TRUE),(80002,'Filter B','For B',456000,FALSE),(80004,'Unretrieved','Do not suggest',999000,TRUE)");
     jdbc.update(
         "INSERT INTO shopflow.inventory_items(product_id,on_hand_stock,reserved_stock) VALUES (80001,5,1)");
-    when(search.search(anyString()))
+    when(search.search(anyString(), anyInt()))
         .thenReturn(
             List.of(new CatalogSearch.Match(80001, 0.9), new CatalogSearch.Match(80002, 0.9)));
     when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
-        .thenReturn(
-            new ModelReply("Here is a filter.\n— NVIDIA Nemotron 3 Ultra", List.of(80001L)));
+        .thenReturn(new ModelReply("Đây là màng lọc phù hợp.", List.of(80001L)));
   }
 
   MockHttpServletRequestBuilder chat(String body) {
@@ -71,10 +77,105 @@ class ChatControllerTests {
         .andExpect(jsonPath("$.products[0].stockStatus").value("IN_STOCK"));
     verify(gemma)
         .generate(
-            eq("nim/nvidia/nemotron-3-ultra-550b-a55b"),
+            eq("nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"),
             any(),
             argThat(c -> c.size() == 1),
             any(Duration.class));
+  }
+
+  @Test
+  void filtersCategoryAndRechecksBudgetAfterGeneration() throws Exception {
+    jdbc.update(
+        "UPDATE shopflow.products SET category='Máy lọc không khí', price=3999999 WHERE id=80001");
+    jdbc.update("UPDATE shopflow.products SET category='Màng lọc không khí' WHERE id=80004");
+    when(search.search(anyString(), eq(30)))
+        .thenReturn(
+            List.of(new CatalogSearch.Match(80004, 0.99), new CatalogSearch.Match(80001, 0.9)));
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+        .thenAnswer(
+            call -> {
+              jdbc.update("UPDATE shopflow.products SET price=4000000 WHERE id=80001");
+              return new ModelReply("Gợi ý", List.of(80004L, 80001L));
+            });
+    mvc.perform(
+            chat(
+                """
+        {"question":"Dưới 4 củ","history":[{"role":"user","content":"Máy lọc không khí từ 3 triệu đến 6 triệu"}]}
+        """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.products.length()").value(0))
+        .andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("ngân sách")));
+    verify(search).search("Máy lọc không khí", 30);
+    verify(gemma)
+        .generate(
+            anyString(),
+            any(),
+            argThat(c -> c.size() == 1 && ((ProductDto.Detail) c.getFirst()).id() == 80001L),
+            any());
+  }
+
+  @Test
+  void keepsFiveRankedCandidatesAndReturnsThreeApprovedCards() throws Exception {
+    var matches = new java.util.ArrayList<CatalogSearch.Match>();
+    for (long id = 81006; id >= 81001; id--) {
+      jdbc.update(
+          "INSERT INTO shopflow.products(id,name,price,active) VALUES (?,?,500000,TRUE)",
+          id,
+          "Product " + id);
+      matches.add(new CatalogSearch.Match(id, 0.9));
+    }
+    when(search.search(anyString(), eq(30))).thenReturn(matches);
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+        .thenReturn(
+            new ModelReply(
+                "Các lựa chọn phù hợp", List.of(81001L, 81005L, 81005L, 81002L, 81006L, 81004L)));
+    mvc.perform(
+            chat(
+                """
+        {"question":"Tối đa 500k"}
+        """))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.products[*].id")
+                .value(org.hamcrest.Matchers.contains(81005, 81002, 81006)));
+    verify(gemma).generate(anyString(), any(), argThat(c -> c.size() == 5), any());
+  }
+
+  @Test
+  void preservesClarificationWhenBudgetHasMatches() throws Exception {
+    String question = "Phòng của bạn bao nhiêu mét vuông?";
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+        .thenReturn(new ModelReply(question, List.of()));
+    mvc.perform(chat("{\"question\":\"Dưới 4 triệu\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.reply").value(question))
+        .andExpect(jsonPath("$.products").isEmpty());
+  }
+
+  @Test
+  void cancellingTopicWithNoReplacementDoesNotSearchOldProducts() throws Exception {
+    mvc.perform(
+            chat(
+                """
+        {"question":"Không cần máy lọc nữa","history":[{"role":"user","content":"Máy lọc dưới 4 triệu"}]}
+        """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.products").isEmpty())
+        .andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("sản phẩm")));
+    verifyNoInteractions(search, gemma);
+  }
+
+  @Test
+  void budgetWithoutMatchesSkipsGeneration() throws Exception {
+    mvc.perform(
+            chat(
+                """
+        {"question":"Dưới 123k"}
+        """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.products").isEmpty())
+        .andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("ngân sách")));
+    verify(gemma, never()).generate(anyString(), any(), anyList(), any(Duration.class));
   }
 
   @Test
@@ -99,7 +200,7 @@ class ChatControllerTests {
     mvc.perform(chat("{\"question\":\"  filter  \",\"history\":[" + history + "]}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.products.length()").value(0));
-    verify(search).search("filter");
+    verify(search).search(endsWith("filter"), eq(5));
     verify(gemma)
         .generate(
             anyString(),
@@ -153,7 +254,8 @@ class ChatControllerTests {
 
   @Test
   void removesCandidatesBelowFloorAndDoesNotInventProducts() throws Exception {
-    when(search.search(anyString())).thenReturn(List.of(new CatalogSearch.Match(80001, 0.1)));
+    when(search.search(anyString(), anyInt()))
+        .thenReturn(List.of(new CatalogSearch.Match(80001, 0.1)));
     when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
         .thenReturn(new ModelReply("No matching evidence", List.of(80001L)));
     mvc.perform(chat("{\"question\":\"unrelated\"}"))

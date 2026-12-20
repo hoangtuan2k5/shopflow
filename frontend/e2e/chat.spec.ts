@@ -211,6 +211,8 @@ test('Mobile assistant trigger leaves the cart bar and checkout accessible', asy
   const cart = page.getByRole('button', { name: /View cart ·/ })
   await expect(cart).toBeVisible()
   const chatBox = (await page.getByTestId('chat-open').boundingBox())!
+  const searchBox = (await page.getByRole('searchbox').boundingBox())!
+  expect(chatBox.x + chatBox.width).toBeLessThanOrEqual(searchBox.x)
   const cartBox = (await cart.boundingBox())!
   expect(chatBox.y + chatBox.height).toBeLessThanOrEqual(cartBox.y)
   await cart.click()

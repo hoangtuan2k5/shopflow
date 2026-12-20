@@ -39,8 +39,8 @@ class CatalogControllerTests {
 
   @Test
   void listsOnlyActiveProductsWithComputedStockStatus() throws Exception {
-    long inStockId = insertProduct("In stock", "Available product", "699000", true);
     long outOfStockId = insertProduct("Out of stock", null, "2190000", true);
+    long inStockId = insertProduct("In stock", "Available product", "699000", true);
     insertProduct("Inactive", null, "899000", false);
     insertInventory(inStockId, 5, 2);
     insertInventory(outOfStockId, 3, 3);
@@ -109,6 +109,7 @@ class CatalogControllerTests {
   void loadsFortyFiveProductsInThreeBoundedBatches() throws Exception {
     var ids = new ArrayList<Long>();
     for (int i = 0; i < 45; i++) ids.add(insertProduct("Product " + i, null, "100000", true));
+    java.util.Collections.reverse(ids);
     insertProduct("Hidden product", null, "100000", false);
     mockMvc
         .perform(get("/products"))
@@ -153,9 +154,9 @@ class CatalogControllerTests {
 
   @Test
   void honorsTheMaximumBatchSizeAndDeletedCursorBoundary() throws Exception {
-    long boundary = insertProduct("Boundary", null, "100000", true);
-    long next = insertProduct("Next", null, "100000", true);
     for (int i = 0; i < 100; i++) insertProduct("More " + i, null, "100000", true);
+    long next = insertProduct("Next", null, "100000", true);
+    long boundary = insertProduct("Boundary", null, "100000", true);
     jdbcTemplate.update("DELETE FROM shopflow.products WHERE id = ?", boundary);
     mockMvc
         .perform(get("/products").param("after", Long.toString(boundary)).param("limit", "100"))
@@ -163,7 +164,7 @@ class CatalogControllerTests {
         .andExpect(jsonPath("$.items[0].id").value(next))
         .andExpect(jsonPath("$.nextCursor").isString());
     mockMvc
-        .perform(get("/products").param("after", Long.toString(Long.MAX_VALUE)))
+        .perform(get("/products").param("after", "1"))
         .andExpect(jsonPath("$.items.length()").value(0))
         .andExpect(jsonPath("$.nextCursor").value(org.hamcrest.Matchers.nullValue()));
   }

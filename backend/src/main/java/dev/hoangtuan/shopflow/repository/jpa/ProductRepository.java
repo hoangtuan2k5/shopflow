@@ -11,6 +11,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
+  @Query(
+      value =
+          "SELECT DISTINCT category FROM shopflow.products WHERE active = TRUE AND category IS NOT NULL",
+      nativeQuery = true)
+  List<String> activeCategories();
+
   String STOCK_STATUS_SQL =
       """
       CASE
@@ -41,9 +47,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
           FROM shopflow.products p
           LEFT JOIN shopflow.inventory_items i ON i.product_id = p.id
           WHERE p.active = TRUE
-            AND p.id > :after
+            AND (:after = 0 OR p.id < :after)
             AND LOWER(p.name) LIKE :pattern ESCAPE '!'
-          ORDER BY p.id
+          ORDER BY p.id DESC
           """,
       nativeQuery = true)
   List<ProductView> findActivePage(

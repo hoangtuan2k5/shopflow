@@ -33,7 +33,6 @@ import { useProductPages } from '@/composables/useProductPages'
 import { Button, buttonVariants } from '@/components/ui/button'
 import CartDrawer from '@/components/catalog/CartDrawer.vue'
 import ProductImage from '@/components/catalog/ProductImage.vue'
-import ProductAdvisoryChat from '@/components/catalog/ProductAdvisoryChat.vue'
 import { getAccountProfile, getDeliveryProfile } from '@/api/account'
 import CheckoutForm from '@/components/forms/CheckoutForm.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
@@ -370,6 +369,12 @@ watch(
   { immediate: true },
 )
 
+defineExpose({
+  openProduct(id: number) {
+    selectedProductId.value = id
+  },
+})
+
 function closeProduct() {
   selectedProductId.value = null
 }
@@ -386,7 +391,7 @@ function closeProduct() {
           src="/brand/shopflow-wordmark.png"
           alt="ShopFlow"
         />
-        <label class="relative col-span-2 row-start-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+        <label class="relative col-span-2 row-start-2 max-sm:ml-14 lg:col-span-1 lg:col-start-2 lg:row-start-1">
           <span class="sr-only">{{ t('catalog.searchLabel') }}</span>
           <input
             v-model="searchQuery"
@@ -665,11 +670,6 @@ function closeProduct() {
       <span>{{ t('catalog.viewCartBar', selectedItemCount) }}</span>
       <span>{{ currency.format(cartTotal) }}</span>
     </Button>
-
-    <ProductAdvisoryChat
-      :cart-visible="selectedItemCount > 0"
-      @product="(id) => (selectedProductId = id)"
-    />
 
     <Dialog :open="selectedProductId !== null" @update:open="(open) => !open && closeProduct()">
       <DialogContent

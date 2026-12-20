@@ -61,7 +61,7 @@ shopflow:
     bucket: ${R2_BUCKET:dev-products}
     public-base-url: ${R2_PUBLIC_BASE_URL:https://media.example.invalid}
   chat:
-    model: nim/nvidia/nemotron-3-ultra-550b-a55b
+    model: nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
     daily-limit: 500
     score-floor: 0.70
   qdrant:
