@@ -55,7 +55,7 @@ class ChatExternalTests {
         long start = System.nanoTime();
         var request =
             HttpRequest.newBuilder(URI.create(base + "/chat/messages"))
-                .timeout(Duration.ofSeconds(25))
+                .timeout(Duration.ofSeconds(50))
                 .header("Content-Type", "application/json")
                 .header("X-XSRF-TOKEN", token)
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload)))

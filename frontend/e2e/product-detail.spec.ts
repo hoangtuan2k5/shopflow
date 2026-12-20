@@ -243,3 +243,68 @@ test('Catalog card click and sized quick-add navigate to product detail without 
   await expect(page).toHaveURL(/\/customer\/products\/10$/)
   expect(await page.evaluate(() => localStorage.getItem('shopflow.cart.v1'))).toBeNull()
 })
+
+for (const width of [390, 1440]) {
+  test('Chat and scroll across catalog and detail at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await mockSession(page, null)
+    await page.addInitScript(() => localStorage.setItem('shopflow.locale', 'en'))
+    const items = Array.from({ length: 20 }, (_, i) => ({
+      ...unsizedProduct,
+      id: 100 + i,
+      name: 'Item ' + i,
+    }))
+    await page.route(/\/api\/products(?:\?.*)?$/, (route) =>
+      route.fulfill({ json: { items: [...items, sizedProduct], nextCursor: null } }),
+    )
+    await page.route('**/api/products/10', (route) => route.fulfill({ json: sizedProduct }))
+    await page.route('**/api/products/20', (route) => route.fulfill({ json: unsizedProduct }))
+    const requests: { history: { content: string }[] }[] = []
+    await page.route('**/api/chat/messages', (route) => {
+      requests.push(route.request().postDataJSON())
+      return route.fulfill({ json: { reply: 'Tư vấn', products: [] } })
+    })
+    await page.goto('/customer')
+    await page.getByTestId('chat-open').click()
+    const turns = ['Dưới 4 triệu', 'Phòng ngủ', 'Phòng 20m²']
+    for (const [index, question] of turns.entries()) {
+      await page.locator('#chat-question').fill(question)
+      await page.locator('#chat-question').press('Enter')
+      await expect(page.getByTestId('chat-assistant')).toHaveCount(index + 1)
+    }
+    await page.keyboard.press('Escape')
+    const link = page.getByRole('link', { name: 'Open product page for Classic Cotton Tee' })
+    await link.scrollIntoViewIfNeeded()
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0)
+    await link.click()
+    for (const item of [sizedProduct, unsizedProduct]) {
+      if (item.id === 20) await page.getByRole('link', { name: /Canvas Tote Bag/ }).click()
+      await expect(page.getByRole('heading', { level: 1, name: item.name })).toBeVisible()
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+      const chat = page.getByTestId('chat-open')
+      if (width === 390 && item.id === 10) {
+        const bar = page.locator('div.fixed.bottom-0').first()
+        await expect(bar).toBeVisible()
+        const inline = page.getByRole('button', { name: 'Add to cart', exact: true })
+        const inlineBox = (await inline.boundingBox())!
+        const box = (await chat.boundingBox())!
+        expect(inlineBox.x + inlineBox.width).toBeLessThanOrEqual(box.x)
+        expect(box.y + box.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
+      }
+      await chat.click()
+      await expect(page.getByTestId('chat-user').first()).toContainText('Dưới 4 triệu')
+      await page.locator('#chat-question').fill('Details?')
+      await page.locator('#chat-question').press('Enter')
+      await expect(page.getByTestId('chat-assistant')).toHaveCount(item.id === 10 ? 4 : 5)
+      const history = requests.at(-1)!.history
+      expect(history).toHaveLength(6)
+      if (item.id === 10) {
+        turns.forEach((turn, i) => expect(history[i * 2]!.content).toContain(turn))
+      } else {
+        expect(JSON.stringify(history)).not.toContain(sizedProduct.name)
+      }
+      expect(history[4]!.content).toContain(item.name)
+      await page.keyboard.press('Escape')
+    }
+  })
+}

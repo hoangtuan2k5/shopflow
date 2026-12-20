@@ -12,7 +12,7 @@ async function catalog(page: Page, role: MockRole | null = null) {
   await mockSession(page, role)
   await page.addInitScript(() => localStorage.setItem('shopflow.locale', 'en'))
   const products: ProductListItem[] = Array.from({ length: 45 }, (_, i) => ({
-    id: i + 1,
+    id: 45 - i,
     name: i === 44 ? 'Only final model' : `Máy lọc Sharp ${i + 1}`,
     price: 100000,
     imageUrl: null,
@@ -38,7 +38,7 @@ async function catalog(page: Page, role: MockRole | null = null) {
       return
     }
     const matches = products.filter(
-      (p) => p.id > after && p.name.toLocaleLowerCase('vi').includes(q),
+      (p) => (!after || p.id < after) && p.name.toLocaleLowerCase('vi').includes(q),
     )
     const items = matches.slice(0, 20)
     await route.fulfill({
@@ -64,16 +64,16 @@ test('Scroll loads 20, 40, 45 products without duplicate requests or moving exis
   const cards = page.locator('article')
   await expect(cards).toHaveCount(20)
   await cards.last().scrollIntoViewIfNeeded()
-  await expect.poll(() => state.requests.some((r) => r.after === 20)).toBe(true)
+  await expect.poll(() => state.requests.some((r) => r.after === 26)).toBe(true)
   const before = await cards.nth(19).boundingBox()
   await page.evaluate(() => window.dispatchEvent(new Event('scroll')))
   await expect(cards).toHaveCount(40)
   expect((await cards.nth(19).boundingBox())!.y).toBeCloseTo(before!.y, 0)
-  expect(state.requests.filter((r) => r.after === 20)).toHaveLength(1)
+  expect(state.requests.filter((r) => r.after === 26)).toHaveLength(1)
   await cards.last().scrollIntoViewIfNeeded()
   await expect(cards).toHaveCount(45)
   await expect(page.getByText('You have reached the end of the products.')).toBeVisible()
-  expect(state.requests.map((r) => r.after)).toEqual([0, 20, 40])
+  expect(state.requests.map((r) => r.after)).toEqual([0, 26, 6])
   expect(new Set(await cards.locator('a.text-left').allTextContents()).size).toBe(45)
   await expect(page.getByRole('button', { name: 'Load more', exact: true })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -97,7 +97,7 @@ test('A failed next batch preserves cards and retries the same cursor explicitly
   state.failNext = false
   await page.getByRole('button', { name: 'Try again', exact: true }).click()
   await expect(page.locator('article')).toHaveCount(40)
-  expect(state.requests.at(-1)!.after).toBe(20)
+  expect(state.requests.at(-1)!.after).toBe(26)
 })
 
 test('Searching the entire catalog preserves cart items and clearing search starts from the first batch', async ({
@@ -184,7 +184,7 @@ test('Owner can load all batches and replace the image of a product beyond the f
   await page.route('**/test-image.png', (route) =>
     route.fulfill({ contentType: 'image/png', body: png }),
   )
-  await page.route('**/api/products/45/image', (route) => {
+  await page.route('**/api/products/1/image', (route) => {
     state.products[44]!.imageUrl = '/test-image.png'
     return route.fulfill({ json: { imageUrl: '/test-image.png' } })
   })

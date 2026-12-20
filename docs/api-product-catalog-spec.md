@@ -66,7 +66,7 @@ Trả về từng đợt product đang active, kèm trạng thái còn hàng (SF
 
 Ví dụ: `GET /products?limit=20&after=56&q=sharp`.
 
-Response đổi từ mảng sang `{ items, nextCursor }`; backend và frontend phải triển khai cùng phiên bản. `nextCursor` là ID dạng chuỗi hoặc `null` khi hết dữ liệu. Mỗi đợt sắp xếp ID tăng dần, chỉ lấy ID lớn hơn `after`; truy vấn database giới hạn `limit + 1` dòng để xác định còn dữ liệu, không cần COUNT toàn catalog. Tham số sai kiểu, ngoài giới hạn hoặc `q` quá dài trả `400` với `{ "message": "Invalid catalog query parameters", "status": 400 }`.
+Response đổi từ mảng sang `{ items, nextCursor }`; backend và frontend phải triển khai cùng phiên bản. `nextCursor` là ID dạng chuỗi hoặc `null` khi hết dữ liệu. Mỗi đợt sắp xếp ID giảm dần, bắt đầu từ ID mới nhất khi after=0 và chỉ lấy ID nhỏ hơn cursor ở các đợt tiếp theo; truy vấn database giới hạn `limit + 1` dòng để xác định còn dữ liệu, không cần COUNT toàn catalog. Tham số sai kiểu, ngoài giới hạn hoặc `q` quá dài trả `400` với `{ "message": "Invalid catalog query parameters", "status": 400 }`.
 
 Không có snapshot xuyên các đợt: đổi tên, trạng thái active hoặc thêm sản phẩm trong lúc cuộn có thể thay đổi kết quả; thứ tự ID không thay đổi. Khi đổi từ khóa, bắt đầu lại với `after=0`.
 
@@ -232,7 +232,7 @@ exception/handler/CatalogErrorHandler.java
 - `@Tag(name = "Catalog")` cho Swagger grouping.
 - Xem [kiến trúc backend](architecture/backend.md) để biết trách nhiệm từng tầng.
 
-**Truy vấn phân trang (SF-127):** `ProductRepository.findActivePage(after, pattern, pageable)` dùng native SQL với `p.active = TRUE`, `p.id > :after`, `LOWER(p.name) LIKE :pattern ESCAPE '!'`, join tồn kho và `ORDER BY p.id`. `PageRequest.of(0, limit + 1)` giới hạn kết quả ở database; service chỉ trả tối đa `limit` item và cursor từ item cuối nếu có dòng dư.
+**Truy vấn phân trang (SF-127):** `ProductRepository.findActivePage(after, pattern, pageable)` dùng native SQL với `p.active = TRUE`, `(:after = 0 OR p.id < :after)`, `LOWER(p.name) LIKE :pattern ESCAPE '!'`, join tồn kho và `ORDER BY p.id DESC`. `PageRequest.of(0, limit + 1)` giới hạn kết quả ở database; service chỉ trả tối đa `limit` item và cursor từ item cuối nếu có dòng dư.
 
 ### Frontend (SF-38)
 

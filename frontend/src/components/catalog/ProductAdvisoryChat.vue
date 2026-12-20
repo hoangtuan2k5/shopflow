@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import ProductImage from './ProductImage.vue'
 
-defineProps<{ cartVisible: boolean }>()
+const props = defineProps<{ onDetail: boolean; productName?: string }>()
 const emit = defineEmits<{ product: [id: number] }>()
 const { t, tm } = useI18n()
 const open = ref(false)
@@ -42,7 +42,7 @@ const mutation = useMutation({
   onSuccess(response, request) {
     messages.value.push({ role: 'assistant', content: response.reply, products: response.products })
     history.value = [
-      ...request.history,
+      ...history.value,
       { role: 'user' as const, content: request.question },
       { role: 'assistant' as const, content: response.reply },
     ]
@@ -79,7 +79,19 @@ function submit() {
   const question = draft.value.trim()
   invalid.value = !question || question.length > 500
   if (invalid.value) return
-  const request = { question, history: [...history.value].slice(-6) }
+  const context = [...history.value]
+  if (props.productName) {
+    const viewing = 'Đang xem: ' + props.productName
+    if (context.length === 6) {
+      // Successful turns are stored in user/assistant pairs. Keep all three pairs.
+      const lastUser = context.length - 2
+      const content = context[lastUser]!.content + '\n' + viewing
+      context[lastUser] = { role: 'user', content: content.slice(0, 2000) }
+    } else {
+      context.push({ role: 'user', content: viewing.slice(0, 2000) })
+    }
+  }
+  const request = { question, history: context }
   messages.value.push({ role: 'user', content: question })
   lastRequest.value = request
   draft.value = ''
@@ -113,11 +125,12 @@ watch(
   <Dialog v-model:open="open">
     <DialogTrigger as-child>
       <Button
-        :class="{ 'max-sm:bottom-20': cartVisible }"
-        class="fixed bottom-5 right-4 z-40 gap-2 rounded-full bg-primary px-5 py-6 text-primary-foreground shadow-lg sm:bottom-7 sm:right-7"
+        :class="onDetail ? 'max-sm:bottom-20 max-sm:right-4' : 'max-sm:left-3 max-sm:top-17'"
+        class="fixed z-40 gap-2 max-sm:size-11 max-sm:p-0 rounded-full bg-primary px-5 py-6 text-primary-foreground shadow-lg sm:bottom-7 sm:right-7"
         data-testid="chat-open"
       >
-        <IconMessageCircle :size="21" aria-hidden="true" />{{ t('chat.open') }}
+        <IconMessageCircle :size="21" aria-hidden="true" />
+        <span class="max-sm:sr-only">{{ t('chat.open') }}</span>
       </Button>
     </DialogTrigger>
     <DialogContent
