@@ -54,18 +54,30 @@ class NineRouterClientTests {
     server
         .expect(requestTo("https://router.invalid/v1/chat/completions"))
         .andExpect(header("Authorization", "Bearer test-key"))
-        .andExpect(jsonPath("$.model").value("nim/nvidia/nemotron-3-ultra-550b-a55b"))
+        .andExpect(jsonPath("$.model").value("nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"))
+        .andExpect(jsonPath("$.reasoning_effort").value("low"))
+        .andExpect(jsonPath("$.max_tokens").value(3072))
+        .andExpect(jsonPath("$.temperature").value(0.2))
         .andExpect(jsonPath("$.messages[0].role").value("system"))
         .andExpect(jsonPath("$.messages[1].role").value("user"))
         .andExpect(jsonPath("$.response_format.type").value("json_object"))
-        .andRespond(withSuccess(response("hello", List.of(1), "stop"), MediaType.APPLICATION_JSON));
+        .andRespond(
+            withSuccess(
+                response(
+                    "Màn hình 4K, 2K. Lưu lượng 1.000 m³/h. Đánh giá 5 sao. Dùng được 2.000 giờ.",
+                    List.of(1, 1, -2, "3", 1.5),
+                    "stop"),
+                MediaType.APPLICATION_JSON));
     assertThat(
             client.generate(
                 builder.build(),
-                "nim/nvidia/nemotron-3-ultra-550b-a55b",
+                "nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
                 new ChatRequest("hello", List.of()),
                 List.of()))
-        .isEqualTo(new ModelReply("hello", List.of(1L)));
+        .isEqualTo(
+            new ModelReply(
+                "Màn hình 4K, 2K. Lưu lượng 1.000 m³/h. Đánh giá 5 sao. Dùng được 2.000 giờ.",
+                List.of(1L)));
     server.verify();
   }
 
@@ -74,7 +86,22 @@ class NineRouterClientTests {
     for (String body :
         List.of(
             "{}",
-            response("hello", List.of(1.5), "stop"),
+            response("hello", "1", "stop"),
+            response("Giá 3.500.000", List.of(), "stop"),
+            response("Giá 500\u00a0₫", List.of(), "stop"),
+            response("Giá 3.500.000\u202f₫", List.of(), "stop"),
+            response("Giá chỉ 3500000", List.of(), "stop"),
+            response("Giá 3500000", List.of(), "stop"),
+            response("Giá 4K", List.of(), "stop"),
+            response("Giá 500K", List.of(), "stop"),
+            response("Giá 4 củ", List.of(), "stop"),
+            response("Giá 4tr", List.of(), "stop"),
+            response("Giá 500k", List.of(), "stop"),
+            response("Giá 500 nghìn", List.of(), "stop"),
+            response("Giá 500 ngàn", List.of(), "stop"),
+            response("Giá 3.500.000 VNĐ", List.of(), "stop"),
+            response("Giá 500 VND", List.of(), "stop"),
+            response("Giá 500₫", List.of(), "stop"),
             response("hello", List.of(1), "length"),
             response("Giá 2 triệu", List.of(), "stop"))) {
       var builder = RestClient.builder().baseUrl("https://router.invalid/v1");

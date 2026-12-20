@@ -31,7 +31,7 @@ export async function sendChatMessage(data: ChatRequest) {
     method: 'POST',
     url: '/chat/messages',
     data,
-    timeout: 20_000,
+    timeout: 50_000,
   })
   const parsed = responseSchema.safeParse(response)
   if (!parsed.success) throw new TypeError('Invalid product assistant response')

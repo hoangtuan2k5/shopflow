@@ -33,8 +33,8 @@ public class CatalogSearch {
             dimensions);
   }
 
-  public List<Match> search(String query) {
-    return qdrant.search(gemini.query(query), 5).stream()
+  public List<Match> search(String query, int limit) {
+    return qdrant.search(gemini.query(query), limit).stream()
         .map(p -> new Match(p.productId(), p.score()))
         .toList();
   }

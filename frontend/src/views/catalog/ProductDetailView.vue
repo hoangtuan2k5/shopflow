@@ -89,6 +89,7 @@ const productQuery = useQuery({
 })
 
 const product = computed(() => productQuery.data.value ?? null)
+defineExpose({ productName: computed(() => product.value?.name) })
 const sizes = computed(() => (Array.isArray(product.value?.sizes) ? product.value.sizes : []))
 const hasSizes = computed(() => sizes.value.length > 0)
 const relatedProducts = computed(() =>
@@ -145,9 +146,10 @@ watch(
     selectedSizeId.value = null
     imagePreviewOpen.value = false
     if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0 })
+      window.scrollTo({ top: 0, behavior: 'instant' })
     }
   },
+  { immediate: true },
 )
 
 watch(
@@ -524,7 +526,7 @@ function openCheckout() {
               </div>
             </div>
 
-            <div ref="inlineCtaSentinel" class="grid gap-3 border-t border-border pt-5">
+            <div ref="inlineCtaSentinel" class="grid gap-3 border-t border-border pt-5 max-sm:pr-12">
               <div class="flex flex-wrap items-center gap-3">
                 <Button
                   class="h-11 w-full px-6 text-base font-bold sm:w-auto sm:min-w-56"

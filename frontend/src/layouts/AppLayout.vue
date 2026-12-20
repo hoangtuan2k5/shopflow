@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import { computed, watchEffect } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
+import { computed, ref, watchEffect } from 'vue'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 import AppContent from '@/components/layout/AppContent.vue'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import { type RoleKey, useAppShellStore } from '@/stores/appShell'
+import ProductAdvisoryChat from '@/components/catalog/ProductAdvisoryChat.vue'
 
+const router = useRouter()
+const storefront = ref<{ productName?: string; openProduct?: (id: number) => void }>()
+function showProduct(id: number) {
+  if (storefront.value?.openProduct) storefront.value.openProduct(id)
+  else void router.push({ name: 'customer-product-detail', params: { id } })
+}
 const route = useRoute()
 const appShell = useAppShellStore()
 
@@ -20,7 +27,14 @@ watchEffect(() => {
 
 <template>
   <div v-if="currentRole === 'customer'" class="min-h-screen bg-background text-foreground">
-    <RouterView />
+    <RouterView v-slot="{ Component }">
+      <component :is="Component" ref="storefront" />
+    </RouterView>
+    <ProductAdvisoryChat
+      :on-detail="route.name === 'customer-product-detail'"
+      :product-name="storefront?.productName"
+      @product="showProduct"
+    />
   </div>
   <div v-else class="min-h-screen bg-background text-foreground">
     <AppHeader />
