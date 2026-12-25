@@ -46,7 +46,6 @@ export const en = {
     welcome: 'Not sure which one fits?',
     intro: 'Start with a brand, a full model number or what you want to use it for.',
     examples: ['A filter for my air purifier', 'An air purifier for the bedroom'],
-    empty: 'No product suggestions for this reply.',
     note: 'Check the full machine model before choosing a replacement filter.',
     max: 'Enter between 1 and 500 characters.',
     error: 'The assistant could not answer. Please try again.',

@@ -150,7 +150,7 @@ class ChatControllerTests {
         .thenReturn(new ModelReply(question, List.of()));
     mvc.perform(chat("{\"question\":\"Dưới 4 triệu\"}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.reply").value(question))
+        .andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.endsWith(" " + question)))
         .andExpect(jsonPath("$.products").isEmpty());
   }
 
@@ -249,6 +249,16 @@ class ChatControllerTests {
   }
 
   @Test
+  void answersShopQuestionsWithoutKeyOrModel() throws Exception {
+    doThrow(new ChatUnavailableException()).when(gemma).requireKey();
+    mvc.perform(chat("{\"question\":\"Shop ở đâu?\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("Phú Cát")))
+        .andExpect(jsonPath("$.products").isEmpty());
+    verifyNoInteractions(search, gemma);
+  }
+
+  @Test
   void missingKeyFailsBeforeRetrieval() throws Exception {
     doThrow(new ChatUnavailableException()).when(gemma).requireKey();
     mvc.perform(chat("{\"question\":\"filter\"}")).andExpect(status().isServiceUnavailable());
@@ -294,28 +304,31 @@ class ChatControllerTests {
             .getResponse()
             .getContentAsString()
             .split("\n");
-    assertThat(lines).hasSize(3).startsWith("{\"delta\":\"Màng\"}", "{\"delta\":\" lọc\"}");
-    assertThat(lines[2]).contains("\"reply\":\"Màng lọc\"", "\"id\":80001");
+    assertThat(lines).hasSize(4);
+    assertThat(lines[0]).startsWith("{\"delta\":\"Dạ, ");
+    assertThat(lines[1]).isEqualTo("{\"delta\":\"Màng\"}");
+    assertThat(lines[2]).isEqualTo("{\"delta\":\" lọc\"}");
+    // The final reply keeps the opener, so the text on screen does not jump.
+    String opener = lines[0].substring("{\"delta\":\"".length(), lines[0].length() - 2);
+    assertThat(lines[3]).contains("\"reply\":\"" + opener + "Màng lọc\"", "\"id\":80001");
   }
 
   @Test
   void streamKeepsStatusBeforeTextAndEndsWithErrorAfterText() throws Exception {
-    answer(
-        call -> {
-          throw new ChatUnavailableException();
-        });
+    when(search.search(anyString(), anyInt()))
+        .thenThrow(new ChatUnavailableException())
+        .thenReturn(List.of());
     mvc.perform(stream())
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.status").value(503));
     answer(
         call -> {
-          java.util.function.Consumer<String> onText = call.getArgument(4);
-          onText.accept("Màng");
           throw new ChatUnavailableException();
         });
     mvc.perform(stream())
         .andExpect(status().isOk())
-        .andExpect(content().string("{\"delta\":\"Màng\"}\n{\"error\":true}\n"));
+        .andExpect(content().string(org.hamcrest.Matchers.startsWith("{\"delta\":\"Dạ, ")))
+        .andExpect(content().string(org.hamcrest.Matchers.endsWith("}\n{\"error\":true}\n")));
     mvc.perform(
             post("/chat/messages")
                 .header("Accept", "application/x-ndjson")
@@ -329,7 +342,8 @@ class ChatControllerTests {
     answer(call -> new ModelReply("", List.of()));
     mvc.perform(chat("{\"question\":\"tủ lạnh\"}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.startsWith("Chưa tìm thấy")));
+        .andExpect(
+            jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("chưa tìm thấy")));
     answer(call -> new ModelReply("", List.of(80001L)));
     mvc.perform(chat("{\"question\":\"filter\"}")).andExpect(status().isServiceUnavailable());
   }

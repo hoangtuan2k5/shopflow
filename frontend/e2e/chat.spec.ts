@@ -87,7 +87,6 @@ test('Only the last six successful messages enter history; reload clears convers
   }
   expect(requests[4]!.history).toHaveLength(6)
   expect(requests[4]!.history[0]).toEqual({ role: 'user', content: 'Question 1' })
-  await expect(page.getByText('No product suggestions for this reply.')).toHaveCount(5)
   await page.reload()
   await page.getByTestId('chat-open').click()
   await expect(page.getByTestId('chat-assistant')).toHaveCount(0)

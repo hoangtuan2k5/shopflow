@@ -42,6 +42,8 @@ record ChatContext(
         viewing = turn;
         continue;
       }
+      // Shop questions say nothing about the product, so keep them out of the search.
+      if (ChatRules.reply(turn, categories).isPresent()) continue;
       var clearBudget = CLEAR_BUDGET.matcher(turn);
       if (clearBudget.find()) {
         min = max = null;

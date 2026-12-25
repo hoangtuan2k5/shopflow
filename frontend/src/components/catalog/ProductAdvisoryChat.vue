@@ -217,7 +217,7 @@ watch(
           >
             {{ message.content }}
           </p>
-          <div v-if="message.role === 'assistant'" class="mt-3 space-y-2">
+          <div v-if="message.products?.length" class="mt-3 space-y-2">
             <button
               v-for="product in message.products"
               :key="product.id"
@@ -249,9 +249,6 @@ watch(
                 aria-hidden="true"
               />
             </button>
-            <p v-if="!message.products?.length" class="text-xs text-muted-foreground">
-              {{ t('chat.empty') }}
-            </p>
           </div>
         </article>
         <article

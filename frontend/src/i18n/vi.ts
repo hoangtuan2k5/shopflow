@@ -47,7 +47,6 @@ export const vi: typeof en = {
     welcome: 'Bạn đang phân vân chọn món nào?',
     intro: 'Bắt đầu bằng tên hãng, mã máy đầy đủ hoặc nhu cầu sử dụng nhé.',
     examples: ['Tìm màng lọc cho máy lọc không khí', 'Máy lọc không khí cho phòng ngủ'],
-    empty: 'Chưa có gợi ý sản phẩm trong câu trả lời này.',
     note: 'Kiểm tra mã máy đầy đủ trước khi chọn màng lọc thay thế.',
     max: 'Nhập từ 1 đến 500 ký tự.',
     error: 'Trợ lý chưa trả lời được. Bạn thử lại nhé.',

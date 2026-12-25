@@ -35,11 +35,17 @@ public class NineRouterClient {
           Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
   private static final String REMINDER =
-      "Danh sách đã được lọc đúng ngân sách của khách. Luôn viết ít nhất một câu trả lời khách bằng"
-          + " tiếng Việt trước, không viết ID hay số tiền, rồi kết thúc bằng dòng IDS.";
+      "Danh sách đã được lọc đúng ngân sách của khách. Khách đã thấy câu chào và câu báo chờ, nên đi"
+          + " thẳng vào nội dung tư vấn, không nhắc lại câu hỏi. Luôn viết ít nhất một câu trả lời"
+          + " khách bằng tiếng Việt trước, xưng \"em\", gọi khách là \"mình\", không dùng \"bạn\", không"
+          + " viết ID, priceRank hay số tiền, rồi kết thúc bằng dòng IDS.";
   private static final Pattern FOOTER = Pattern.compile("(?m)^[ \\t]*IDS:");
   private static final Pattern IDS = Pattern.compile("\\s*(\\d{1,18}(?:\\s*,\\s*\\d{1,18})*)?\\s*");
-  private static final Pattern UNFINISHED = Pattern.compile("(?U)(?:\\d[\\d\\s.,]*)?\\S*$");
+  private static final Pattern ID_NOTE =
+      Pattern.compile(
+          "(?i)\\s*\\(\\s*(?:productIds?|id)\\s*[:#=]?\\s*\\d+(?:\\s*,\\s*\\d+)*\\s*\\)");
+  private static final Pattern UNFINISHED =
+      Pattern.compile("(?U)(?:\\s*\\([^)\\n]*|(?:\\d[\\d\\s.,]*)?\\S*)$");
 
   private final String baseUrl;
   private final String key;
@@ -148,8 +154,9 @@ public class NineRouterClient {
       if (choice.finish_reason() != null) finish = choice.finish_reason();
       if (choice.delta() == null || choice.delta().content() == null) continue;
       text.append(choice.delta().content());
-      // Hold the unfinished word or amount so a price is rejected before any of it is sent.
-      String ready = FOOTER.split(UNFINISHED.matcher(text).replaceFirst(""), 2)[0].stripTrailing();
+      // Hold the unfinished word, amount or bracket so an ID or price is caught before it is sent.
+      String clean = ID_NOTE.matcher(text).replaceAll("");
+      String ready = FOOTER.split(UNFINISHED.matcher(clean).replaceFirst(""), 2)[0].stripTrailing();
       if (ready.length() <= sent) continue;
       validate(ready);
       onText.accept(ready.substring(sent));
@@ -159,7 +166,7 @@ public class NineRouterClient {
     var ids = parts.length == 2 ? IDS.matcher(parts[1]) : null;
     if (!"stop".equals(finish) || ids == null || !ids.matches())
       throw new ChatUnavailableException();
-    String reply = parts[0].stripTrailing();
+    String reply = ID_NOTE.matcher(parts[0]).replaceAll("").stripTrailing();
     validate(reply);
     if (reply.length() > sent) onText.accept(reply.substring(sent));
     return new ModelReply(
