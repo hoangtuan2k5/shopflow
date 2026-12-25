@@ -3,10 +3,19 @@ package dev.hoangtuan.shopflow.integration.ai;
 import dev.hoangtuan.shopflow.dto.chat.ChatRequest;
 import dev.hoangtuan.shopflow.exception.chat.ChatUnavailableException;
 import dev.hoangtuan.shopflow.model.chat.ModelReply;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -17,13 +26,20 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class NineRouterClient {
-  private static final java.util.regex.Pattern MONEY =
-      java.util.regex.Pattern.compile(
+  private static final Pattern MONEY =
+      Pattern.compile(
           "(?U)(?<!đánh\\s)\\bgiá\\s*(?:là|khoảng|chỉ|:)?\\s*\\d+(?:[.,]\\d+)*(?:k\\b|\\b)"
               + "|(?<!\\d)\\d{1,3}(?:[.,\\p{Zs}]\\d{3})++(?!\\d|\\s*(?:m[²³]?|cm|mm|kg|g|w|kw|hz|pa|l|rpm|giờ|phút|ngày|lần)\\b)"
               + "|(?<!\\d)(?![248](?-i:K)\\b)\\d[\\d\\s.,]*+(?:₫|\\$|(?:đ|đồng|vnd|vnđ|usd|triệu|củ|tr|k|nghìn|ngàn|million|thousand)(?!\\p{L}))"
               + "|(?:\\$|₫|vnd|vnđ|usd)\\s*\\d",
-          java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+          Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+  private static final String REMINDER =
+      "Danh sách đã được lọc đúng ngân sách của khách. Luôn viết ít nhất một câu trả lời khách bằng"
+          + " tiếng Việt trước, không viết ID hay số tiền, rồi kết thúc bằng dòng IDS.";
+  private static final Pattern FOOTER = Pattern.compile("(?m)^[ \\t]*IDS:");
+  private static final Pattern IDS = Pattern.compile("\\s*(\\d{1,18}(?:\\s*,\\s*\\d{1,18})*)?\\s*");
+  private static final Pattern UNFINISHED = Pattern.compile("(?U)(?:\\d[\\d\\s.,]*)?\\S*$");
 
   private final String baseUrl;
   private final String key;
@@ -41,7 +57,7 @@ public class NineRouterClient {
       throws java.io.IOException {
     this.baseUrl = baseUrl;
     this.key = key;
-    this.prompt = prompt.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    this.prompt = prompt.getContentAsString(StandardCharsets.UTF_8);
   }
 
   public void requireKey() {
@@ -49,7 +65,11 @@ public class NineRouterClient {
   }
 
   public ModelReply generate(
-      String model, ChatRequest request, List<?> candidates, Duration timeout) {
+      String model,
+      ChatRequest request,
+      List<?> candidates,
+      Duration timeout,
+      Consumer<String> onText) {
     requireKey();
     var http =
         HttpClient.newBuilder()
@@ -66,21 +86,23 @@ public class NineRouterClient {
             .build(),
         model,
         request,
-        candidates);
+        candidates,
+        onText);
   }
 
   public ModelReply generate(
-      RestClient client, String model, ChatRequest request, List<?> candidates) {
+      RestClient client,
+      String model,
+      ChatRequest request,
+      List<?> candidates,
+      Consumer<String> onText) {
     try {
-      var input =
-          json.writeValueAsString(
-              Map.of(
-                  "QUESTION",
-                  request.question(),
-                  "HISTORY",
-                  request.history(),
-                  "CATALOG_CANDIDATES",
-                  candidates));
+      // Keep the question last; Map.of order changes between restarts.
+      var data = new LinkedHashMap<String, Object>();
+      data.put("CATALOG_CANDIDATES", candidates);
+      data.put("HISTORY", request.history());
+      data.put("QUESTION", request.question());
+      var input = json.writeValueAsString(data) + "\n\n" + REMINDER;
       var body =
           Map.of(
               "model",
@@ -94,47 +116,69 @@ public class NineRouterClient {
               "max_tokens",
               3072,
               "reasoning_effort",
-              "low",
+              "none",
               "stream",
-              false,
-              "response_format",
-              Map.of("type", "json_object"));
-      var response =
-          client.post().uri("/chat/completions").body(body).retrieve().body(Generation.class);
-      if (response == null || response.choices() == null || response.choices().isEmpty())
-        throw new ChatUnavailableException();
-      var choice = response.choices().getFirst();
-      if (!"stop".equals(choice.finish_reason())
-          || choice.message() == null
-          || choice.message().content() == null) throw new ChatUnavailableException();
-      String text = choice.message().content();
-      var node = json.readTree(text);
-      if (!node.isObject()
-          || node.size() != 2
-          || !node.path("reply").isString()
-          || !node.path("productIds").isArray()
-          || node.path("productIds").size() > 20) throw new ChatUnavailableException();
-      var ids = new java.util.LinkedHashSet<Long>();
-      for (var id : node.path("productIds")) {
-        if (id.isIntegralNumber() && id.canConvertToLong() && id.longValue() > 0)
-          ids.add(id.longValue());
-      }
-      var reply = new ModelReply(node.path("reply").stringValue(), List.copyOf(ids));
-      if (reply.reply().isBlank()
-          || reply.reply().length() > 4000
-          || MONEY.matcher(reply.reply()).find()
-          || reply.reply().matches("(?isu).*\\b(?:productIds?|id)\\s*[:#=]?\\s*\\d+.*")
-          || reply.reply().contains(key)) throw new ChatUnavailableException();
-      return reply;
+              true);
+      return client
+          .post()
+          .uri("/chat/completions")
+          .body(body)
+          .exchange(
+              (sent, response) -> {
+                if (!response.getStatusCode().is2xxSuccessful())
+                  throw new ChatUnavailableException();
+                return read(response.getBody(), onText);
+              });
     } catch (RuntimeException e) {
       // Never surface upstream bodies, request content or credentials in public errors.
       throw new ChatUnavailableException();
     }
   }
 
+  private ModelReply read(InputStream body, Consumer<String> onText) throws IOException {
+    var lines = new BufferedReader(new InputStreamReader(body, StandardCharsets.UTF_8));
+    var text = new StringBuilder();
+    String finish = null;
+    int sent = 0;
+    for (String line; (line = lines.readLine()) != null; ) {
+      if (!line.startsWith("data:") || line.endsWith("[DONE]")) continue;
+      var choices = json.readValue(line.substring(5), Generation.class).choices();
+      if (choices == null || choices.isEmpty()) continue;
+      var choice = choices.getFirst();
+      if (choice.finish_reason() != null) finish = choice.finish_reason();
+      if (choice.delta() == null || choice.delta().content() == null) continue;
+      text.append(choice.delta().content());
+      // Hold the unfinished word or amount so a price is rejected before any of it is sent.
+      String ready = FOOTER.split(UNFINISHED.matcher(text).replaceFirst(""), 2)[0].stripTrailing();
+      if (ready.length() <= sent) continue;
+      validate(ready);
+      onText.accept(ready.substring(sent));
+      sent = ready.length();
+    }
+    var parts = FOOTER.split(text, 2);
+    var ids = parts.length == 2 ? IDS.matcher(parts[1]) : null;
+    if (!"stop".equals(finish) || ids == null || !ids.matches())
+      throw new ChatUnavailableException();
+    String reply = parts[0].stripTrailing();
+    validate(reply);
+    if (reply.length() > sent) onText.accept(reply.substring(sent));
+    return new ModelReply(
+        reply.strip(),
+        ids.group(1) == null
+            ? List.of()
+            : Arrays.stream(ids.group(1).split("\\D+")).map(Long::valueOf).distinct().toList());
+  }
+
+  private void validate(String reply) {
+    if (reply.length() > 4000
+        || MONEY.matcher(reply).find()
+        || reply.matches("(?isu).*\\b(?:productIds?|id)\\s*[:#=]?\\s*\\d+.*")
+        || reply.contains(key)) throw new ChatUnavailableException();
+  }
+
   private record Generation(List<Choice> choices) {}
 
-  private record Choice(String finish_reason, Message message) {}
+  private record Choice(String finish_reason, Delta delta) {}
 
-  private record Message(String content) {}
+  private record Delta(String content) {}
 }

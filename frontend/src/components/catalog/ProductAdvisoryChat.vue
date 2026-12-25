@@ -36,8 +36,12 @@ const pendingProduct = ref<number | null>(null)
 const blocked = ref(false)
 let quotaTimer: ReturnType<typeof setTimeout> | undefined
 onUnmounted(() => clearTimeout(quotaTimer))
+const partial = ref('')
 const mutation = useMutation({
-  mutationFn: sendChatMessage,
+  mutationFn: (request: ChatRequest) => {
+    partial.value = ''
+    return sendChatMessage(request, (text) => (partial.value += text))
+  },
   retry: false,
   onSuccess(response, request) {
     messages.value.push({ role: 'assistant', content: response.reply, products: response.products })
@@ -113,7 +117,7 @@ function closeFocus(event: Event) {
   }
 }
 watch(
-  () => [messages.value.length, mutation.isPending.value, mutation.isError.value],
+  () => [messages.value.length, partial.value, mutation.isPending.value, mutation.isError.value],
   async () => {
     await nextTick()
     if (log.value) log.value.scrollTop = log.value.scrollHeight
@@ -250,8 +254,24 @@ watch(
             </p>
           </div>
         </article>
+        <article
+          v-if="mutation.isPending.value && partial"
+          class="mr-1"
+          data-testid="chat-partial"
+        >
+          <p
+            class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+          >
+            {{ t('chat.assistant') }}
+          </p>
+          <p
+            class="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]"
+          >
+            {{ partial }}
+          </p>
+        </article>
         <p
-          v-if="mutation.isPending.value"
+          v-else-if="mutation.isPending.value"
           role="status"
           class="flex items-center gap-2 text-sm text-muted-foreground"
         >

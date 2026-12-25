@@ -8,6 +8,7 @@ import dev.hoangtuan.shopflow.dto.chat.ChatRequest;
 import dev.hoangtuan.shopflow.exception.chat.ChatUnavailableException;
 import dev.hoangtuan.shopflow.model.chat.ModelReply;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -24,24 +25,23 @@ class NineRouterClientTests {
 
   NineRouterClientTests() throws Exception {}
 
-  private String response(String reply, Object ids, String finish) {
+  private String response(String text, String finish) {
     var json = new JsonMapper();
-    var content = json.writeValueAsString(Map.of("reply", reply, "productIds", ids));
-    return json.writeValueAsString(
-        Map.of(
-            "id", "chatcmpl-test",
-            "object", "chat.completion",
-            "model", "test-model",
-            "usage", Map.of("total_tokens", 42),
-            "choices",
-                List.of(
-                    Map.of(
-                        "index",
-                        0,
-                        "finish_reason",
-                        finish,
-                        "message",
-                        Map.of("role", "assistant", "content", content)))));
+    var body = new StringBuilder(": keep-alive\n\n");
+    // One character per event is the worst case for amounts split across chunks.
+    text.codePoints()
+        .mapToObj(Character::toString)
+        .forEach(
+            part ->
+                body.append("data: ")
+                    .append(
+                        json.writeValueAsString(
+                            Map.of("choices", List.of(Map.of("delta", Map.of("content", part))))))
+                    .append("\n\n"));
+    return body.append("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"")
+        .append(finish)
+        .append("\"}]}\n\ndata: {\"choices\":[]}\n\ndata: [DONE]\n\n")
+        .toString();
   }
 
   @Test
@@ -55,29 +55,37 @@ class NineRouterClientTests {
         .expect(requestTo("https://router.invalid/v1/chat/completions"))
         .andExpect(header("Authorization", "Bearer test-key"))
         .andExpect(jsonPath("$.model").value("nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"))
-        .andExpect(jsonPath("$.reasoning_effort").value("low"))
+        .andExpect(jsonPath("$.reasoning_effort").value("none"))
+        .andExpect(jsonPath("$.stream").value(true))
         .andExpect(jsonPath("$.max_tokens").value(3072))
         .andExpect(jsonPath("$.temperature").value(0.2))
         .andExpect(jsonPath("$.messages[0].role").value("system"))
         .andExpect(jsonPath("$.messages[1].role").value("user"))
-        .andExpect(jsonPath("$.response_format.type").value("json_object"))
         .andRespond(
             withSuccess(
                 response(
-                    "Màn hình 4K, 2K. Lưu lượng 1.000 m³/h. Đánh giá 5 sao. Dùng được 2.000 giờ.",
-                    List.of(1, 1, -2, "3", 1.5),
+                    "Màn hình 4K, 2K. Lưu lượng 1.000 m³/h. Đánh giá 5 sao. Dùng được 2.000 giờ."
+                        + "\n\nIDS: 1, 1,\n3",
                     "stop"),
-                MediaType.APPLICATION_JSON));
+                MediaType.TEXT_EVENT_STREAM));
+    var chunks = new ArrayList<String>();
     assertThat(
             client.generate(
                 builder.build(),
                 "nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
                 new ChatRequest("hello", List.of()),
-                List.of()))
+                List.of(),
+                chunks::add))
         .isEqualTo(
             new ModelReply(
                 "Màn hình 4K, 2K. Lưu lượng 1.000 m³/h. Đánh giá 5 sao. Dùng được 2.000 giờ.",
-                List.of(1L)));
+                List.of(1L, 3L)));
+    assertThat(chunks)
+        .hasSizeGreaterThan(5)
+        .contains(" 1.000 m³/h.")
+        .noneMatch(chunk -> chunk.contains("IDS"));
+    assertThat(String.join("", chunks))
+        .isEqualTo("Màn hình 4K, 2K. Lưu lượng 1.000 m³/h. Đánh giá 5 sao. Dùng được 2.000 giờ.");
     server.verify();
   }
 
@@ -86,32 +94,40 @@ class NineRouterClientTests {
     for (String body :
         List.of(
             "{}",
-            response("hello", "1", "stop"),
-            response("Giá 3.500.000", List.of(), "stop"),
-            response("Giá 500\u00a0₫", List.of(), "stop"),
-            response("Giá 3.500.000\u202f₫", List.of(), "stop"),
-            response("Giá chỉ 3500000", List.of(), "stop"),
-            response("Giá 3500000", List.of(), "stop"),
-            response("Giá 4K", List.of(), "stop"),
-            response("Giá 500K", List.of(), "stop"),
-            response("Giá 4 củ", List.of(), "stop"),
-            response("Giá 4tr", List.of(), "stop"),
-            response("Giá 500k", List.of(), "stop"),
-            response("Giá 500 nghìn", List.of(), "stop"),
-            response("Giá 500 ngàn", List.of(), "stop"),
-            response("Giá 3.500.000 VNĐ", List.of(), "stop"),
-            response("Giá 500 VND", List.of(), "stop"),
-            response("Giá 500₫", List.of(), "stop"),
-            response("hello", List.of(1), "length"),
-            response("Giá 2 triệu", List.of(), "stop"))) {
+            response("hello", "stop"),
+            response("hello\nIDS: abc", "stop"),
+            response("Xem id 12\nIDS: 12", "stop"),
+            response("Giá 3.500.000\nIDS:", "stop"),
+            response("Giá 500\u00a0₫\nIDS:", "stop"),
+            response("Giá 3.500.000\u202f₫\nIDS:", "stop"),
+            response("Giá chỉ 3500000\nIDS:", "stop"),
+            response("Giá 3500000\nIDS:", "stop"),
+            response("Giá 4K\nIDS:", "stop"),
+            response("Giá 500K\nIDS:", "stop"),
+            response("Giá 4 củ\nIDS:", "stop"),
+            response("Giá 4tr\nIDS:", "stop"),
+            response("Giá 500k\nIDS:", "stop"),
+            response("Giá 500 nghìn\nIDS:", "stop"),
+            response("Giá 500 ngàn\nIDS:", "stop"),
+            response("Giá 3.500.000 VNĐ\nIDS:", "stop"),
+            response("Giá 500 VND\nIDS:", "stop"),
+            response("Giá 500₫\nIDS:", "stop"),
+            response("hello\nIDS: 1", "length"),
+            response("Giá 2 triệu\nIDS:", "stop"))) {
+      var sent = new StringBuilder();
       var builder = RestClient.builder().baseUrl("https://router.invalid/v1");
       var server = MockRestServiceServer.bindTo(builder).build();
-      server.expect(anything()).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+      server.expect(anything()).andRespond(withSuccess(body, MediaType.TEXT_EVENT_STREAM));
       assertThatThrownBy(
               () ->
                   client.generate(
-                      builder.build(), "model", new ChatRequest("filter", List.of()), List.of()))
+                      builder.build(),
+                      "model",
+                      new ChatRequest("filter", List.of()),
+                      List.of(),
+                      sent::append))
           .isInstanceOf(ChatUnavailableException.class);
+      assertThat(sent.toString()).doesNotContainPattern("\\d");
       server.verify();
     }
   }
@@ -145,7 +161,8 @@ class NineRouterClientTests {
                       "model",
                       new ChatRequest("filter", List.of()),
                       List.of(),
-                      Duration.ofMillis(150)))
+                      Duration.ofMillis(150),
+                      text -> {}))
           .isInstanceOf(ChatUnavailableException.class);
       assertThat(auth.get()).isEqualTo("Bearer test-key");
     } finally {

@@ -181,6 +181,9 @@ class ChatContextTests {
     assertThat(context.matches(categories.getLast(), BigDecimal.ONE)).isFalse();
     var prompt = ChatContext.modelRequest(new ChatRequest("Dưới 4 củ", history.subList(0, 1)));
     assertThat(prompt.question()).isEqualTo("Dưới 4 củ");
+    assertThat(
+            ChatContext.modelRequest(new ChatRequest("Máy lọc dưới 3 triệu", List.of())).question())
+        .isEqualTo("Máy lọc");
     assertThat(prompt.history().getFirst().content()).isEqualTo("Máy lọc không khí cho phòng ngủ");
     var switched = ChatContext.from(new ChatRequest("Cảm biến độ ẩm", history), categories);
     assertThat(switched.hasBudget()).isFalse();
