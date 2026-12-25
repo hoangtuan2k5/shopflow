@@ -5,12 +5,14 @@ import dev.hoangtuan.shopflow.dto.chat.ChatRequest;
 import dev.hoangtuan.shopflow.dto.chat.ChatResponse;
 import dev.hoangtuan.shopflow.exception.chat.ChatUnavailableException;
 import dev.hoangtuan.shopflow.integration.ai.NineRouterClient;
+import dev.hoangtuan.shopflow.model.chat.Candidate;
 import dev.hoangtuan.shopflow.model.chat.ModelReply;
 import java.time.Duration;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
@@ -47,9 +49,24 @@ public class ChatService {
     this.scoreFloor = scoreFloor;
   }
 
-  public ChatResponse send(ChatRequest request) {
+  /**
+   * Answer a shopping question, passing validated reply text to the caller as it is generated.
+   *
+   * <p><b>Non-obvious behavior:</b> {@code onText} runs on a worker thread and is never called
+   * after this method returns or throws.
+   */
+  public ChatResponse send(ChatRequest request, Consumer<String> onText) {
     long deadline = System.nanoTime() + Duration.ofSeconds(45).toNanos();
-    var task = new FutureTask<>(() -> recommend(request, deadline));
+    var lock = new Object();
+    var open = new boolean[] {true};
+    Consumer<String> guarded =
+        text -> {
+          synchronized (lock) {
+            if (!open[0]) throw new ChatUnavailableException();
+            onText.accept(text);
+          }
+        };
+    var task = new FutureTask<>(() -> recommend(request, deadline, guarded));
     Thread.startVirtualThread(task);
     try {
       return task.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
@@ -63,10 +80,13 @@ public class ChatService {
       throw new ChatUnavailableException();
     } finally {
       task.cancel(true);
+      synchronized (lock) {
+        open[0] = false;
+      }
     }
   }
 
-  private ChatResponse recommend(ChatRequest request, long deadline) {
+  private ChatResponse recommend(ChatRequest request, long deadline, Consumer<String> onText) {
     var context = ChatContext.from(request, catalog.activeCategories());
     if (context.query().isBlank()) {
       return new ChatResponse("Bạn muốn tìm sản phẩm nào khác?", java.util.List.of());
@@ -86,10 +106,29 @@ public class ChatService {
     var candidates = catalog.findActiveByIds(ids, context);
     if (candidates.isEmpty() && (context.hasBudget() || context.category() != null))
       return noMatch();
+    // The model repeats any amount it sees, so give it the price order instead of prices.
+    var described =
+        candidates.stream()
+            .map(
+                p ->
+                    new Candidate(
+                        p.id(),
+                        p.name(),
+                        p.description(),
+                        p.stockStatus().name(),
+                        1
+                            + candidates.stream()
+                                .filter(other -> other.price().compareTo(p.price()) < 0)
+                                .count()))
+            .toList();
     var timeout = remaining(deadline);
     quota.take();
     ModelReply answer =
-        router.generate(primary, ChatContext.modelRequest(request), candidates, timeout);
+        router.generate(primary, ChatContext.modelRequest(request), described, timeout, onText);
+    if (answer.reply().isBlank()) {
+      if (answer.productIds().isEmpty()) return noMatch();
+      throw new ChatUnavailableException();
+    }
     var allowed = candidates.stream().map(ProductDto.Detail::id).collect(Collectors.toSet());
     var chosen =
         answer.productIds().stream().filter(allowed::contains).distinct().limit(3).toList();

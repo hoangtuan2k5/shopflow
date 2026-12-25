@@ -257,3 +257,48 @@ for (const width of [360, 390, 640, 1440]) {
     expect(warnings).toEqual([])
   })
 }
+
+test('Shows reply text while it streams, then the validated reply; a broken stream can be retried', async ({
+  page,
+}) => {
+  await setup(page, 'vi')
+  await page.addInitScript((card) => {
+    const realFetch = window.fetch
+    const gates: (() => void)[] = []
+    let calls = 0
+    Object.assign(window, { finishChat: () => gates.shift()?.() })
+    window.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (!url.includes('/chat/messages')) return realFetch(input, init)
+      const last = ++calls === 1 ? { error: true } : { reply: 'Mẫu này êm.', products: [card] }
+      const encoder = new TextEncoder()
+      const body = new ReadableStream({
+        async start(controller) {
+          const delta = encoder.encode(JSON.stringify({ delta: 'Mẫu này' }) + '\n')
+          // Split inside a multi-byte character.
+          controller.enqueue(delta.slice(0, 12))
+          controller.enqueue(delta.slice(12))
+          await new Promise<void>((resolve) => gates.push(resolve))
+          controller.enqueue(encoder.encode(JSON.stringify(last) + '\n'))
+          controller.close()
+        },
+      })
+      return new Response(body, { headers: { 'Content-Type': 'application/x-ndjson' } })
+    }
+  }, product)
+  const finish = () =>
+    page.evaluate(() => (window as unknown as { finishChat: () => void }).finishChat())
+  await open(page)
+  await ask(page, 'Máy cho phòng ngủ')
+  await expect(page.getByTestId('chat-partial')).toContainText('Mẫu này')
+  await expect(page.getByTestId('chat-assistant')).toHaveCount(0)
+  await finish()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByTestId('chat-partial')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Gửi lại câu hỏi vừa rồi' }).click()
+  await expect(page.getByTestId('chat-partial')).toContainText('Mẫu này')
+  await finish()
+  await expect(page.getByTestId('chat-assistant')).toContainText('Mẫu này êm.')
+  await expect(page.getByTestId('chat-assistant')).toContainText('900.000')
+  await expect(page.getByTestId('chat-partial')).toHaveCount(0)
+})

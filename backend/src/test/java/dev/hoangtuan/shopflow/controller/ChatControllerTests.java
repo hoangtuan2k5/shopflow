@@ -7,9 +7,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import dev.hoangtuan.shopflow.dto.catalog.ProductDto;
 import dev.hoangtuan.shopflow.exception.chat.ChatUnavailableException;
 import dev.hoangtuan.shopflow.integration.ai.NineRouterClient;
+import dev.hoangtuan.shopflow.model.chat.Candidate;
 import dev.hoangtuan.shopflow.model.chat.ModelReply;
 import dev.hoangtuan.shopflow.service.CatalogSearch;
 import java.time.Duration;
@@ -52,7 +52,7 @@ class ChatControllerTests {
     when(search.search(anyString(), anyInt()))
         .thenReturn(
             List.of(new CatalogSearch.Match(80001, 0.9), new CatalogSearch.Match(80002, 0.9)));
-    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class), any()))
         .thenReturn(new ModelReply("Đây là màng lọc phù hợp.", List.of(80001L)));
   }
 
@@ -65,7 +65,7 @@ class ChatControllerTests {
 
   @Test
   void returnsOnlyActiveWhitelistedIdsAndCurrentDatabaseFacts() throws Exception {
-    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class), any()))
         .thenReturn(
             new ModelReply("Suggestions", List.of(80001L, 80004L, 80002L, 999999L, 80001L)));
     mvc.perform(chat("{\"question\":\"filter\"}"))
@@ -80,7 +80,8 @@ class ChatControllerTests {
             eq("nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"),
             any(),
             argThat(c -> c.size() == 1),
-            any(Duration.class));
+            any(Duration.class),
+            any());
   }
 
   @Test
@@ -91,7 +92,7 @@ class ChatControllerTests {
     when(search.search(anyString(), eq(30)))
         .thenReturn(
             List.of(new CatalogSearch.Match(80004, 0.99), new CatalogSearch.Match(80001, 0.9)));
-    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class), any()))
         .thenAnswer(
             call -> {
               jdbc.update("UPDATE shopflow.products SET price=4000000 WHERE id=80001");
@@ -110,7 +111,8 @@ class ChatControllerTests {
         .generate(
             anyString(),
             any(),
-            argThat(c -> c.size() == 1 && ((ProductDto.Detail) c.getFirst()).id() == 80001L),
+            argThat(c -> c.size() == 1 && ((Candidate) c.getFirst()).id() == 80001L),
+            any(),
             any());
   }
 
@@ -125,7 +127,7 @@ class ChatControllerTests {
       matches.add(new CatalogSearch.Match(id, 0.9));
     }
     when(search.search(anyString(), eq(30))).thenReturn(matches);
-    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class), any()))
         .thenReturn(
             new ModelReply(
                 "Các lựa chọn phù hợp", List.of(81001L, 81005L, 81005L, 81002L, 81006L, 81004L)));
@@ -138,13 +140,13 @@ class ChatControllerTests {
         .andExpect(
             jsonPath("$.products[*].id")
                 .value(org.hamcrest.Matchers.contains(81005, 81002, 81006)));
-    verify(gemma).generate(anyString(), any(), argThat(c -> c.size() == 5), any());
+    verify(gemma).generate(anyString(), any(), argThat(c -> c.size() == 5), any(), any());
   }
 
   @Test
   void preservesClarificationWhenBudgetHasMatches() throws Exception {
     String question = "Phòng của bạn bao nhiêu mét vuông?";
-    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class), any()))
         .thenReturn(new ModelReply(question, List.of()));
     mvc.perform(chat("{\"question\":\"Dưới 4 triệu\"}"))
         .andExpect(status().isOk())
@@ -175,23 +177,23 @@ class ChatControllerTests {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.products").isEmpty())
         .andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("ngân sách")));
-    verify(gemma, never()).generate(anyString(), any(), anyList(), any(Duration.class));
+    verify(gemma, never()).generate(anyString(), any(), anyList(), any(Duration.class), any());
   }
 
   @Test
   void returns503WhenModelFails() throws Exception {
-    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class), any()))
         .thenThrow(new ChatUnavailableException());
     mvc.perform(chat("{\"question\":\"filter\"}"))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.message").value("Product assistant unavailable"));
-    verify(gemma).generate(anyString(), any(), anyList(), any(Duration.class));
+    verify(gemma).generate(anyString(), any(), anyList(), any(Duration.class), any());
     mvc.perform(get("/products")).andExpect(status().isOk());
   }
 
   @Test
   void acceptsEmptySuggestionsAndTrimsHistoryToSixMessages() throws Exception {
-    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class), any()))
         .thenReturn(new ModelReply("Please provide a model.", List.of()));
     String history =
         java.util.stream.IntStream.range(0, 8)
@@ -209,7 +211,8 @@ class ChatControllerTests {
                     r.history().size() == 6
                         && r.history().getFirst().content().equals("message 2")),
             anyList(),
-            any(Duration.class));
+            any(Duration.class),
+            any());
   }
 
   @Test
@@ -256,11 +259,96 @@ class ChatControllerTests {
   void removesCandidatesBelowFloorAndDoesNotInventProducts() throws Exception {
     when(search.search(anyString(), anyInt()))
         .thenReturn(List.of(new CatalogSearch.Match(80001, 0.1)));
-    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class)))
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class), any()))
         .thenReturn(new ModelReply("No matching evidence", List.of(80001L)));
     mvc.perform(chat("{\"question\":\"unrelated\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.products").isEmpty());
-    verify(gemma).generate(anyString(), any(), argThat(List::isEmpty), any(Duration.class));
+    verify(gemma).generate(anyString(), any(), argThat(List::isEmpty), any(Duration.class), any());
+  }
+
+  private MockHttpServletRequestBuilder stream() {
+    return chat("{\"question\":\"filter\"}")
+        .header("Accept", "application/x-ndjson, application/json");
+  }
+
+  private void answer(org.mockito.stubbing.Answer<ModelReply> answer) {
+    when(gemma.generate(anyString(), any(), anyList(), any(Duration.class), any()))
+        .thenAnswer(answer);
+  }
+
+  @Test
+  void streamsTextBeforeTheCompleteResponse() throws Exception {
+    answer(
+        call -> {
+          java.util.function.Consumer<String> onText = call.getArgument(4);
+          onText.accept("Màng");
+          onText.accept(" lọc");
+          return new ModelReply("Màng lọc", List.of(80001L));
+        });
+    var lines =
+        mvc.perform(stream())
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith("application/x-ndjson"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString()
+            .split("\n");
+    assertThat(lines).hasSize(3).startsWith("{\"delta\":\"Màng\"}", "{\"delta\":\" lọc\"}");
+    assertThat(lines[2]).contains("\"reply\":\"Màng lọc\"", "\"id\":80001");
+  }
+
+  @Test
+  void streamKeepsStatusBeforeTextAndEndsWithErrorAfterText() throws Exception {
+    answer(
+        call -> {
+          throw new ChatUnavailableException();
+        });
+    mvc.perform(stream())
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.status").value(503));
+    answer(
+        call -> {
+          java.util.function.Consumer<String> onText = call.getArgument(4);
+          onText.accept("Màng");
+          throw new ChatUnavailableException();
+        });
+    mvc.perform(stream())
+        .andExpect(status().isOk())
+        .andExpect(content().string("{\"delta\":\"Màng\"}\n{\"error\":true}\n"));
+    mvc.perform(
+            post("/chat/messages")
+                .header("Accept", "application/x-ndjson")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"question\":\"filter\"}"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void emptyModelReplyWithoutProductsBecomesNoMatch() throws Exception {
+    answer(call -> new ModelReply("", List.of()));
+    mvc.perform(chat("{\"question\":\"tủ lạnh\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.startsWith("Chưa tìm thấy")));
+    answer(call -> new ModelReply("", List.of(80001L)));
+    mvc.perform(chat("{\"question\":\"filter\"}")).andExpect(status().isServiceUnavailable());
+  }
+
+  @Test
+  void givesTheModelPriceOrderInsteadOfPrices() throws Exception {
+    when(search.search(anyString(), anyInt()))
+        .thenReturn(
+            List.of(new CatalogSearch.Match(80004, 0.9), new CatalogSearch.Match(80001, 0.9)));
+    mvc.perform(chat("{\"question\":\"filter\"}")).andExpect(status().isOk());
+    verify(gemma)
+        .generate(
+            anyString(),
+            any(),
+            eq(
+                List.of(
+                    new Candidate(80004, "Unretrieved", "Do not suggest", "OUT_OF_STOCK", 2),
+                    new Candidate(80001, "Filter A", "For machine A", "IN_STOCK", 1))),
+            any(),
+            any());
   }
 }

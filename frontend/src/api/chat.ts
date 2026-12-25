@@ -26,13 +26,34 @@ const responseSchema = z.object({
     .max(3),
 })
 
-export async function sendChatMessage(data: ChatRequest) {
-  const response = await request<unknown>({
+/** Read JSON lines: `delta` lines carry reply text, the last line is the complete response. */
+export async function sendChatMessage(data: ChatRequest, onDelta: (text: string) => void) {
+  const stream = await request<ReadableStream<Uint8Array>>({
     method: 'POST',
     url: '/chat/messages',
     data,
     timeout: 50_000,
+    adapter: 'fetch',
+    responseType: 'stream',
+    headers: { Accept: 'application/x-ndjson, application/json' },
   })
+  const reader = stream.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let response: unknown
+  for (let done = false; !done; ) {
+    const chunk = await reader.read()
+    done = chunk.done
+    buffer += decoder.decode(chunk.value, { stream: !done })
+    const lines = buffer.split('\n')
+    buffer = done ? '' : lines.pop()!
+    for (const line of lines) {
+      if (!line.trim()) continue
+      const message = JSON.parse(line)
+      if (typeof message.delta === 'string') onDelta(message.delta)
+      else response = message
+    }
+  }
   const parsed = responseSchema.safeParse(response)
   if (!parsed.success) throw new TypeError('Invalid product assistant response')
   return { ...parsed.data, products: parsed.data.products.map(validateProductPrice) }
