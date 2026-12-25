@@ -249,6 +249,16 @@ class ChatControllerTests {
   }
 
   @Test
+  void answersShopQuestionsWithoutKeyOrModel() throws Exception {
+    doThrow(new ChatUnavailableException()).when(gemma).requireKey();
+    mvc.perform(chat("{\"question\":\"Shop ở đâu?\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("Phú Cát")))
+        .andExpect(jsonPath("$.products").isEmpty());
+    verifyNoInteractions(search, gemma);
+  }
+
+  @Test
   void missingKeyFailsBeforeRetrieval() throws Exception {
     doThrow(new ChatUnavailableException()).when(gemma).requireKey();
     mvc.perform(chat("{\"question\":\"filter\"}")).andExpect(status().isServiceUnavailable());
@@ -329,7 +339,8 @@ class ChatControllerTests {
     answer(call -> new ModelReply("", List.of()));
     mvc.perform(chat("{\"question\":\"tủ lạnh\"}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.reply").value(org.hamcrest.Matchers.startsWith("Chưa tìm thấy")));
+        .andExpect(
+            jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("chưa tìm thấy")));
     answer(call -> new ModelReply("", List.of(80001L)));
     mvc.perform(chat("{\"question\":\"filter\"}")).andExpect(status().isServiceUnavailable());
   }

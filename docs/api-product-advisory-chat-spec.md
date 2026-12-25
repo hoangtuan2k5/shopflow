@@ -48,6 +48,13 @@ single JSON response. Each line is one JSON object:
 The last line is the complete response and replaces the streamed text. Failures before the
 first line keep the status codes below. Later failures end the stream with `{"error":true}`.
 
+### Fixed replies
+
+Greetings, thanks and questions about address, opening hours, delivery, returns, warranty and
+payment get a fixed reply from `ChatRules` with no products. They match with or without accents,
+need no key, quota or search, and are left out of later product searches. Questions that also
+ask for product advice go to the model.
+
 ## Retrieval and model contract
 
 1. Admit one chat embedding call against the shared chat quota; use

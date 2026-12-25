@@ -121,6 +121,12 @@ class ChatContextTests {
   }
 
   @Test
+  void shopQuestionsDoNotAffectTheSearch() {
+    var context = conversation("Dưới 4 triệu", "Máy lọc không khí", "Shop ở đâu?", "Cảm ơn");
+    assertThat(context.query()).isEqualTo("Máy lọc không khí");
+  }
+
+  @Test
   void cancelTopicOrOnlyBudget() {
     var previous = "Máy lọc dưới 4 triệu";
     var cancelled = conversation("Không cần máy lọc nữa", previous);

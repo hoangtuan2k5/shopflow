@@ -87,9 +87,12 @@ public class ChatService {
   }
 
   private ChatResponse recommend(ChatRequest request, long deadline, Consumer<String> onText) {
-    var context = ChatContext.from(request, catalog.activeCategories());
+    var categories = catalog.activeCategories();
+    var fixed = ChatRules.reply(request.question(), categories);
+    if (fixed.isPresent()) return new ChatResponse(fixed.get(), java.util.List.of());
+    var context = ChatContext.from(request, categories);
     if (context.query().isBlank()) {
-      return new ChatResponse("Bạn muốn tìm sản phẩm nào khác?", java.util.List.of());
+      return new ChatResponse("Dạ, mình muốn tìm sản phẩm nào khác ạ?", java.util.List.of());
     }
     router.requireKey();
     quota.take();
@@ -152,7 +155,7 @@ public class ChatService {
 
   private ChatResponse noMatch() {
     return new ChatResponse(
-        "Chưa tìm thấy sản phẩm phù hợp. Bạn có thể điều chỉnh ngân sách hoặc yêu cầu tìm kiếm không?",
+        "Dạ, em chưa tìm thấy sản phẩm phù hợp. Mình thử điều chỉnh ngân sách hoặc yêu cầu tìm kiếm nhé.",
         java.util.List.of());
   }
 
