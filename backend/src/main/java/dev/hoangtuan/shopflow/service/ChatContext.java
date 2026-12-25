@@ -42,6 +42,8 @@ record ChatContext(
         viewing = turn;
         continue;
       }
+      // Shop questions say nothing about the product, so keep them out of the search.
+      if (ChatRules.reply(turn, categories).isPresent()) continue;
       var clearBudget = CLEAR_BUDGET.matcher(turn);
       if (clearBudget.find()) {
         min = max = null;
@@ -152,20 +154,21 @@ record ChatContext(
   }
 
   static ChatRequest modelRequest(ChatRequest request) {
-    // Database filtering already enforces the current budget. Older amounts can contradict it.
+    // Database filtering already enforces the current budget, and the model echoes amounts it sees.
     var history =
         request.history().stream()
-            .map(
-                m ->
-                    new ChatRequest.Message(
-                        m.role(),
-                        AMOUNT
-                            .matcher(SHARED_UNIT.matcher(m.content()).replaceAll("từ $1 $3 $2"))
-                            .replaceAll(" ")
-                            .strip()))
+            .map(m -> new ChatRequest.Message(m.role(), withoutAmounts(m.content())))
             .filter(m -> !m.content().isEmpty())
             .toList();
-    return new ChatRequest(request.question(), history);
+    String question = withoutAmounts(request.question());
+    return new ChatRequest(question.isEmpty() ? request.question() : question, history);
+  }
+
+  private static String withoutAmounts(String text) {
+    return AMOUNT
+        .matcher(SHARED_UNIT.matcher(text).replaceAll("từ $1 $3 $2"))
+        .replaceAll(" ")
+        .strip();
   }
 
   boolean hasBudget() {

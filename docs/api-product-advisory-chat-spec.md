@@ -35,6 +35,28 @@ Examples are illustrative, not factual product offers. VND is integer currency.
 Maximum three products, stable model order without duplicates. Displayed cards
 are hydrated from current PostgreSQL catalog, not model-generated facts.
 
+### Streaming
+
+Send `Accept: application/x-ndjson, application/json` to receive the reply while it is
+generated. The request, CSRF and quota rules are unchanged; other `Accept` values keep the
+single JSON response. Each line is one JSON object:
+```json
+{"delta":"Có lõi ghi rõ dành cho"}
+{"delta":" Winix 5500-2."}
+{"reply":"Có lõi ghi rõ dành cho Winix 5500-2.","products":[]}
+```
+The first line of a model reply is a neutral opener from `ChatOpeners`, sent after quota and
+search succeed and kept in the final reply. The model is told that the customer has already seen it.
+The last line is the complete response and replaces the streamed text. Quota and search
+failures keep the status codes below. Model failures end the stream with `{"error":true}`.
+
+### Fixed replies
+
+Greetings, thanks and questions about address, opening hours, delivery, returns, warranty and
+payment get a fixed reply from `ChatRules` with no products. They match with or without accents,
+need no key, quota or search, and are left out of later product searches. Questions that also
+ask for product advice go to the model.
+
 ## Retrieval and model contract
 
 1. Admit one chat embedding call against the shared chat quota; use
@@ -46,8 +68,11 @@ are hydrated from current PostgreSQL catalog, not model-generated facts.
    five candidates in retrieval order. “Dưới” excludes the ceiling, while
    “tối đa” and “không quá” include it.
 4. Send candidates and bounded conversation data to 9Router using
-   nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning, low reasoning effort,
-   temperature 0.2 and max_tokens 3072. Require JSON with reply and productIds.
+   nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning with streaming on, reasoning
+   effort none, temperature 0.2 and max_tokens 3072. Candidates carry a price rank
+   instead of a price. Require reply text followed by a final `IDS:` line. Amounts and
+   IDs are checked before each part of the text is sent. Bracketed ID notes are removed. An empty reply without IDs
+   returns the no-match message.
 5. Filter returned IDs against hydrated active candidates, deduplicate, limit to
    three, and refresh selected IDs before returning cards. Free-form prose is
    constrained by prompt but whitelist does not prove every sentence true. Numeric
@@ -88,5 +113,5 @@ Offline backend mocks AI; real catalog data validates active ID whitelist.
 Browser tests mock chat and session. Mutation removal of the candidate whitelist
 must turn a test red. Live 9Router generation requires separate verification with a configured key.
 
-No upload/image interpretation, streaming, server transcript, localStorage,
+No upload/image interpretation, server transcript, localStorage,
 agent tools, web browsing, background reindex, new migration or client SDK.
