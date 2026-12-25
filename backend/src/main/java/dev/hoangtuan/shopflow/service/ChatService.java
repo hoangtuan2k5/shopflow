@@ -126,6 +126,9 @@ public class ChatService {
             .toList();
     var timeout = remaining(deadline);
     quota.take();
+    // Search and quota failures come first, so they still return their own HTTP status.
+    String opener = ChatOpeners.pick(request, context);
+    onText.accept(opener + " ");
     ModelReply answer =
         router.generate(primary, ChatContext.modelRequest(request), described, timeout, onText);
     if (answer.reply().isBlank()) {
@@ -150,7 +153,7 @@ public class ChatService {
     remaining(deadline);
     if (products.size() != chosen.size() || (products.isEmpty() && !answer.productIds().isEmpty()))
       return noMatch();
-    return new ChatResponse(answer.reply(), products);
+    return new ChatResponse(opener + " " + answer.reply(), products);
   }
 
   private ChatResponse noMatch() {

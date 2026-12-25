@@ -90,6 +90,30 @@ class NineRouterClientTests {
   }
 
   @Test
+  void removesIdNotesBeforeSendingText() {
+    var builder = RestClient.builder().baseUrl("https://router.invalid/v1");
+    var server = MockRestServiceServer.bindTo(builder).build();
+    server
+        .expect(anything())
+        .andRespond(
+            withSuccess(
+                response(
+                    "Winix C535 (id: 96) và A231 (ID 90, 91) (lọc HEPA) hợp phòng ngủ.\nIDS: 96",
+                    "stop"),
+                MediaType.TEXT_EVENT_STREAM));
+    var sent = new StringBuilder();
+    var reply =
+        client.generate(
+            builder.build(),
+            "model",
+            new ChatRequest("filter", List.of()),
+            List.of(),
+            sent::append);
+    assertThat(reply.reply()).isEqualTo("Winix C535 và A231 (lọc HEPA) hợp phòng ngủ.");
+    assertThat(sent).hasToString(reply.reply());
+  }
+
+  @Test
   void rejectsInvalidOutputPricesAndTruncatedReplies() {
     for (String body :
         List.of(
