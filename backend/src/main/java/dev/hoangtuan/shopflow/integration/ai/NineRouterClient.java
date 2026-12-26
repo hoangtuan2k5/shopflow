@@ -39,13 +39,19 @@ public class NineRouterClient {
           + " thẳng vào nội dung tư vấn, không nhắc lại câu hỏi. Luôn viết ít nhất một câu trả lời"
           + " khách bằng tiếng Việt trước, xưng \"em\", gọi khách là \"mình\", không dùng \"bạn\", không"
           + " viết ID, priceRank hay số tiền, rồi kết thúc bằng dòng IDS.";
-  private static final Pattern FOOTER = Pattern.compile("(?m)^[ \\t]*IDS:");
+  // The model sometimes puts the footer on the last line of the reply.
+  private static final Pattern FOOTER = Pattern.compile("(?<!\\S)IDS:");
   private static final Pattern IDS = Pattern.compile("\\s*(\\d{1,18}(?:\\s*,\\s*\\d{1,18})*)?\\s*");
+  private static final String ID = "\\b(?:productIds?|id)\\b\\s*[:#=]?\\s*";
   private static final Pattern ID_NOTE =
       Pattern.compile(
-          "(?i)\\s*\\(\\s*(?:productIds?|id)\\s*[:#=]?\\s*\\d+(?:\\s*,\\s*\\d+)*\\s*\\)");
+          "(?iU)\\s*\\(\\s*"
+              + ID
+              + "\\d+(?:\\s*,\\s*\\d+)*\\s*\\)|"
+              + ID
+              + "\\d+(?:\\s*,\\s*\\d+)*\\s*");
   private static final Pattern UNFINISHED =
-      Pattern.compile("(?U)(?:\\s*\\([^)\\n]*|(?:\\d[\\d\\s.,]*)?\\S*)$");
+      Pattern.compile("(?iU)(?:\\s*\\([^)\\n]*|" + ID + "|(?:\\d[\\d\\s.,]*)?\\S*)$");
 
   private final String baseUrl;
   private final String key;

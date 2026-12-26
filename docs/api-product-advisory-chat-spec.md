@@ -71,8 +71,8 @@ ask for product advice go to the model.
    nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning with streaming on, reasoning
    effort none, temperature 0.2 and max_tokens 3072. Candidates carry a price rank
    instead of a price. Require reply text followed by a final `IDS:` line. Amounts and
-   IDs are checked before each part of the text is sent. Bracketed ID notes are removed. An empty reply without IDs
-   returns the no-match message.
+   IDs are checked before each part of the text is sent. ID mentions
+   are removed. An empty reply without IDs returns the no-match message.
 5. Filter returned IDs against hydrated active candidates, deduplicate, limit to
    three, and refresh selected IDs before returning cards. Free-form prose is
    constrained by prompt but whitelist does not prove every sentence true. Numeric

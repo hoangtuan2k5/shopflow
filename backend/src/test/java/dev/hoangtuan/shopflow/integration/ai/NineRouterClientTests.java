@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -89,28 +91,30 @@ class NineRouterClientTests {
     server.verify();
   }
 
-  @Test
-  void removesIdNotesBeforeSendingText() {
-    var builder = RestClient.builder().baseUrl("https://router.invalid/v1");
-    var server = MockRestServiceServer.bindTo(builder).build();
-    server
-        .expect(anything())
-        .andRespond(
-            withSuccess(
-                response(
-                    "Winix C535 (id: 96) và A231 (ID 90, 91) (lọc HEPA) hợp phòng ngủ.\nIDS: 96",
-                    "stop"),
-                MediaType.TEXT_EVENT_STREAM));
-    var sent = new StringBuilder();
-    var reply =
-        client.generate(
-            builder.build(),
-            "model",
-            new ChatRequest("filter", List.of()),
-            List.of(),
-            sent::append);
-    assertThat(reply.reply()).isEqualTo("Winix C535 và A231 (lọc HEPA) hợp phòng ngủ.");
-    assertThat(sent).hasToString(reply.reply());
+  @ParameterizedTest
+  @CsvSource({
+    "'Winix C535 (id: 96) và A231 (ID 90, 91) (lọc HEPA) hợp phòng ngủ.','Winix C535 và A231 (lọc HEPA) hợp phòng ngủ.'",
+    "'Có 2 mẫu: ID 113 (Filter C) và id: 112 (Filter A).','Có 2 mẫu: (Filter C) và (Filter A).'",
+    "'Trong danh sách, productId 96 phù hợp.','Trong danh sách, phù hợp.'"
+  })
+  void removesIdsBeforeSendingText(String text, String expected) {
+    for (String footer : List.of("\nIDS: 96", " IDS: 96")) {
+      var builder = RestClient.builder().baseUrl("https://router.invalid/v1");
+      var server = MockRestServiceServer.bindTo(builder).build();
+      server
+          .expect(anything())
+          .andRespond(withSuccess(response(text + footer, "stop"), MediaType.TEXT_EVENT_STREAM));
+      var sent = new StringBuilder();
+      var reply =
+          client.generate(
+              builder.build(),
+              "model",
+              new ChatRequest("filter", List.of()),
+              List.of(),
+              sent::append);
+      assertThat(reply).isEqualTo(new ModelReply(expected, List.of(96L)));
+      assertThat(sent).hasToString(expected);
+    }
   }
 
   @Test
@@ -120,7 +124,6 @@ class NineRouterClientTests {
             "{}",
             response("hello", "stop"),
             response("hello\nIDS: abc", "stop"),
-            response("Xem id 12\nIDS: 12", "stop"),
             response("Giá 3.500.000\nIDS:", "stop"),
             response("Giá 500\u00a0₫\nIDS:", "stop"),
             response("Giá 3.500.000\u202f₫\nIDS:", "stop"),
