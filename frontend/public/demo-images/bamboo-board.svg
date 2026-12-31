@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fefce8"/>
+      <stop offset="100%" stop-color="#fef3c7"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#ca8a04" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <circle cx="320" cy="215" r="220" fill="url(#glow)"/>
+  <ellipse cx="320" cy="398" rx="190" ry="22" fill="url(#sh)"/>
+  
+  <g stroke="#713f12" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="136" y="138" width="368" height="226" rx="28" fill="#eab308"/>
+    <rect x="154" y="154" width="332" height="194" rx="18" fill="#fde047" stroke="#ca8a04" stroke-width="3"/>
+    <line x1="154" y1="204" x2="486" y2="204" stroke="#ca8a04" stroke-width="3" opacity="0.45"/>
+    <line x1="154" y1="252" x2="486" y2="252" stroke="#ca8a04" stroke-width="3" opacity="0.45"/>
+    <line x1="154" y1="300" x2="486" y2="300" stroke="#ca8a04" stroke-width="3" opacity="0.45"/>
+    <rect x="424" y="216" width="26" height="72" rx="13" fill="#fefce8"/>
+  </g>
+</svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f0f9ff"/>
+      <stop offset="100%" stop-color="#e0f2fe"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <circle cx="320" cy="215" r="220" fill="url(#glow)"/>
+  <ellipse cx="320" cy="398" rx="132" ry="22" fill="url(#sh)"/>
+  
+  <g stroke="#1e293b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="200" y="114" width="240" height="264" rx="18" fill="#334155"/>
+    <rect x="216" y="130" width="208" height="232" rx="8" fill="#f8fafc"/>
+    <line x1="226" y1="132" x2="226" y2="360" stroke="#cbd5e1" stroke-width="5"/><line x1="244" y1="132" x2="244" y2="360" stroke="#cbd5e1" stroke-width="5"/><line x1="262" y1="132" x2="262" y2="360" stroke="#cbd5e1" stroke-width="5"/><line x1="280" y1="132" x2="280" y2="360" stroke="#cbd5e1" stroke-width="5"/><line x1="298" y1="132" x2="298" y2="360" stroke="#cbd5e1" stroke-width="5"/><line x1="316" y1="132" x2="316" y2="360" stroke="#cbd5e1" stroke-width="5"/><line x1="334" y1="132" x2="334" y2="360" stroke="#cbd5e1" stroke-width="5"/><line x1="352" y1="132" x2="352" y2="360" stroke="#cbd5e1" stroke-width="5"/><line x1="370" y1="132" x2="370" y2="360" stroke="#cbd5e1" stroke-width="5"/><line x1="388" y1="132" x2="388" y2="360" stroke="#cbd5e1" stroke-width="5"/><line x1="406" y1="132" x2="406" y2="360" stroke="#cbd5e1" stroke-width="5"/>
+    <rect x="388" y="224" width="24" height="44" rx="6" fill="#0ea5e9" stroke="none"/>
+  </g>
+</svg>
