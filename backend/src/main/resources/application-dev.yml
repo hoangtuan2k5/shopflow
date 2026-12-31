@@ -5,3 +5,8 @@ spring:
     password: ${DB_PASSWORD:postgres}
   flyway:
     locations: classpath:db/migration,classpath:db/dev
+
+shopflow:
+  r2:
+    public-base-url: ${R2_PUBLIC_BASE_URL:/demo-images}
+

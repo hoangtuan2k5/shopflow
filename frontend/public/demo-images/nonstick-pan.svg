@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#e2e8f0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#475569" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <circle cx="320" cy="215" r="220" fill="url(#glow)"/>
+  <ellipse cx="320" cy="366" rx="185" ry="22" fill="url(#sh)"/>
+  
+  <g stroke="#1e293b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M406 232 L542 198 C554 195 562 204 558 216 L552 224 L408 258 Z" fill="#475569"/>
+    <circle cx="534" cy="212" r="5" fill="#f8fafc" stroke="none"/>
+    <ellipse cx="268" cy="262" rx="162" ry="74" fill="#1e293b"/>
+    <ellipse cx="268" cy="242" rx="162" ry="68" fill="#334155"/>
+    <ellipse cx="268" cy="242" rx="134" ry="52" fill="#475569"/>
+    <path d="M168 232 C192 208 242 202 288 206" fill="none" stroke="#94a3b8" stroke-width="6" opacity="0.6"/>
+  </g>
+</svg>

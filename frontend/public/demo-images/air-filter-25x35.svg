@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#eff6ff"/>
+      <stop offset="100%" stop-color="#dbeafe"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <circle cx="320" cy="215" r="220" fill="url(#glow)"/>
+  <ellipse cx="320" cy="398" rx="156" ry="22" fill="url(#sh)"/>
+  
+  <g stroke="#1e293b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="176" y="102" width="288" height="282" rx="18" fill="#1e3a8a"/>
+    <rect x="192" y="118" width="256" height="250" rx="8" fill="#f8fafc"/>
+    <line x1="202" y1="120" x2="202" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="220" y1="120" x2="220" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="238" y1="120" x2="238" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="256" y1="120" x2="256" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="274" y1="120" x2="274" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="292" y1="120" x2="292" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="310" y1="120" x2="310" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="328" y1="120" x2="328" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="346" y1="120" x2="346" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="364" y1="120" x2="364" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="382" y1="120" x2="382" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="400" y1="120" x2="400" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="418" y1="120" x2="418" y2="366" stroke="#bfdbfe" stroke-width="5"/><line x1="436" y1="120" x2="436" y2="366" stroke="#bfdbfe" stroke-width="5"/>
+    <rect x="412" y="221" width="24" height="44" rx="6" fill="#0ea5e9" stroke="none"/>
+  </g>
+</svg>

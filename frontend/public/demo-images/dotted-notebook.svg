@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fdf2f8"/>
+      <stop offset="100%" stop-color="#fce7f3"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#db2777" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <circle cx="320" cy="215" r="220" fill="url(#glow)"/>
+  <ellipse cx="320" cy="398" rx="135" ry="22" fill="url(#sh)"/>
+  
+  <g stroke="#1e293b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="208" y="96" width="234" height="284" rx="18" fill="#f43f5e"/>
+    <rect x="208" y="96" width="38" height="284" rx="8" fill="#be123c"/>
+    <rect x="266" y="138" width="144" height="198" rx="10" fill="#fff1f2" stroke="#fda4af" stroke-width="3"/>
+    <g fill="#f43f5e" stroke="none">
+      <circle cx="294" cy="170" r="4"/><circle cx="322" cy="170" r="4"/><circle cx="350" cy="170" r="4"/><circle cx="378" cy="170" r="4"/>
+      <circle cx="294" cy="204" r="4"/><circle cx="322" cy="204" r="4"/><circle cx="350" cy="204" r="4"/><circle cx="378" cy="204" r="4"/>
+      <circle cx="294" cy="238" r="4"/><circle cx="322" cy="238" r="4"/><circle cx="350" cy="238" r="4"/><circle cx="378" cy="238" r="4"/>
+      <circle cx="294" cy="272" r="4"/><circle cx="322" cy="272" r="4"/><circle cx="350" cy="272" r="4"/><circle cx="378" cy="272" r="4"/>
+      <circle cx="294" cy="306" r="4"/><circle cx="322" cy="306" r="4"/><circle cx="350" cy="306" r="4"/><circle cx="378" cy="306" r="4"/>
+    </g>
+    <rect x="414" y="96" width="14" height="284" fill="#1e293b"/>
+  </g>
+</svg>
