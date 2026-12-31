@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fff7ed"/>
+      <stop offset="100%" stop-color="#ffedd5"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#ea580c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <circle cx="320" cy="215" r="220" fill="url(#glow)"/>
+  <ellipse cx="320" cy="398" rx="125" ry="22" fill="url(#sh)"/>
+  
+  <g stroke="#1e293b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="274" y="324" width="22" height="48" rx="6" fill="#94a3b8"/>
+    <rect x="344" y="324" width="22" height="48" rx="6" fill="#94a3b8"/>
+    <rect x="224" y="114" width="192" height="218" rx="34" fill="#f8fafc"/>
+    <rect x="236" y="126" width="168" height="194" rx="26" fill="#ffffff" stroke="none"/>
+    <rect x="278" y="160" width="84" height="22" rx="11" fill="#1e293b"/>
+    <rect x="292" y="198" width="56" height="18" rx="9" fill="#0f172a"/>
+    <path d="M326 242 L302 276 H322 L314 306 L342 268 H322 Z" fill="#f97316" stroke="#c2410c" stroke-width="3"/>
+  </g>
+</svg>

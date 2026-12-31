@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fefce8"/>
+      <stop offset="100%" stop-color="#fef3c7"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#d97706" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <circle cx="320" cy="215" r="220" fill="url(#glow)"/>
+  <ellipse cx="320" cy="398" rx="140" ry="22" fill="url(#sh)"/>
+  
+  <g stroke="#1e293b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M258 178 V126 C258 92 382 92 382 126 V178" fill="none" stroke="#b45309" stroke-width="14"/>
+    <path d="M192 174 H448 L430 374 C428 384 420 390 408 390 H232 C220 390 212 384 210 374 Z" fill="#fef3c7"/>
+    <path d="M196 202 H444" stroke="#d97706" stroke-width="4" stroke-dasharray="10 8"/>
+    <circle cx="320" cy="284" r="46" fill="#fde68a" stroke="#d97706" stroke-width="4"/>
+    <path d="M300 284 L316 300 L344 268" stroke="#b45309" stroke-width="7"/>
+  </g>
+</svg>
