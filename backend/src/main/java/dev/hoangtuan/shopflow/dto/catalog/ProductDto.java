@@ -21,6 +21,7 @@ public final class ProductDto {
       BigDecimal price,
       StockStatus stockStatus,
       String imageUrl,
+      List<String> imageUrls,
       List<SizeOption> sizes,
       List<ListItem> relatedProducts) {
     public Detail(
@@ -30,7 +31,16 @@ public final class ProductDto {
         BigDecimal price,
         StockStatus stockStatus,
         String imageUrl) {
-      this(id, name, description, price, stockStatus, imageUrl, List.of(), List.of());
+      this(
+          id,
+          name,
+          description,
+          price,
+          stockStatus,
+          imageUrl,
+          imageUrl == null ? List.of() : List.of(imageUrl),
+          List.of(),
+          List.of());
     }
   }
 

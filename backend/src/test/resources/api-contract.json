@@ -771,6 +771,22 @@
             "maxLength" : 255,
             "minLength" : 0
           }
+        }, {
+          "name" : "minPrice",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "number",
+            "minimum" : 0
+          }
+        }, {
+          "name" : "maxPrice",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "number",
+            "minimum" : 0
+          }
         } ],
         "responses" : {
           "200" : {
@@ -1888,6 +1904,12 @@
         },
         "imageUrl" : {
           "type" : "string"
+        },
+        "imageUrls" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
         },
         "sizes" : {
           "type" : "array",

@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,8 +29,10 @@ public class CatalogController {
   ProductDto.Page getProducts(
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
       @RequestParam(defaultValue = "0") @PositiveOrZero long after,
-      @RequestParam(defaultValue = "") @Size(max = 255) String q) {
-    return productService.getProducts(limit, after, q);
+      @RequestParam(defaultValue = "") @Size(max = 255) String q,
+      @RequestParam(required = false) @PositiveOrZero BigDecimal minPrice,
+      @RequestParam(required = false) @PositiveOrZero BigDecimal maxPrice) {
+    return productService.getProducts(limit, after, q, minPrice, maxPrice);
   }
 
   @GetMapping("/{id}")

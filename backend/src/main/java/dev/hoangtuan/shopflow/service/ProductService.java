@@ -4,6 +4,8 @@ import dev.hoangtuan.shopflow.dto.catalog.ProductDto;
 import dev.hoangtuan.shopflow.exception.catalog.ProductNotFoundException;
 import dev.hoangtuan.shopflow.integration.storage.ProductImageStorage;
 import dev.hoangtuan.shopflow.repository.jpa.ProductRepository;
+import java.math.BigDecimal;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.data.domain.PageRequest;
@@ -22,6 +24,14 @@ public class ProductService {
   }
 
   public ProductDto.Page getProducts(int limit, long after, String query) {
+    return getProducts(limit, after, query, null, null);
+  }
+
+  public ProductDto.Page getProducts(
+      int limit, long after, String query, BigDecimal minPrice, BigDecimal maxPrice) {
+    if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+      throw new IllegalArgumentException("minPrice must be less than or equal to maxPrice");
+    }
     String pattern =
         "%"
             + query
@@ -31,7 +41,9 @@ public class ProductService {
                 .replace("%", "!%")
                 .replace("_", "!_")
             + "%";
-    var rows = productRepository.findActivePage(after, pattern, PageRequest.of(0, limit + 1));
+    var rows =
+        productRepository.findActivePage(
+            after, pattern, minPrice, maxPrice, PageRequest.of(0, limit + 1));
     var items = rows.stream().limit(limit).map(this::toListItem).toList();
     return new ProductDto.Page(items, rows.size() > limit ? items.getLast().id().toString() : null);
   }
@@ -52,6 +64,14 @@ public class ProductService {
                 .stream()
                 .map(this::toListItem)
                 .toList();
+    var imageKeys = new LinkedHashSet<String>();
+    if (product.getImageKey() != null && !product.getImageKey().isBlank()) {
+      imageKeys.add(product.getImageKey());
+    }
+    for (String key : productRepository.findImageKeysByProductId(id)) {
+      if (key != null && !key.isBlank()) imageKeys.add(key);
+    }
+    List<String> imageUrls = imageKeys.stream().map(imageStorage::url).toList();
     return new ProductDto.Detail(
         product.getId(),
         product.getName(),
@@ -59,6 +79,7 @@ public class ProductService {
         product.getPrice(),
         ProductDto.StockStatus.valueOf(product.getStockStatus()),
         imageStorage.url(product.getImageKey()),
+        imageUrls,
         sizes,
         relatedProducts);
   }

@@ -7,6 +7,7 @@ import {
   IconAlertCircle,
   IconArrowLeft,
   IconCheck,
+  IconChevronLeft,
   IconChevronRight,
   IconCircleCheck,
   IconCircleX,
@@ -45,6 +46,7 @@ void cart.refresh()
 
 const cartOpen = ref(false)
 const imagePreviewOpen = ref(false)
+const activeImageIndex = ref(0)
 const selectedSizeId = ref<number | null>(null)
 const quantity = ref(1)
 const addedCount = ref<number | null>(null)
@@ -90,6 +92,28 @@ const productQuery = useQuery({
 
 const product = computed(() => productQuery.data.value ?? null)
 defineExpose({ productName: computed(() => product.value?.name) })
+const galleryImages = computed(() => {
+  const detail = product.value
+  if (!detail) return [] as string[]
+  if (Array.isArray(detail.imageUrls) && detail.imageUrls.length > 0) {
+    return detail.imageUrls
+  }
+  return detail.imageUrl ? [detail.imageUrl] : []
+})
+const activeImageUrl = computed(() => galleryImages.value[activeImageIndex.value] ?? null)
+
+watch(
+  () => product.value?.id,
+  () => {
+    activeImageIndex.value = 0
+  },
+)
+
+function stepImage(delta: number) {
+  const total = galleryImages.value.length
+  if (total <= 1) return
+  activeImageIndex.value = (activeImageIndex.value + delta + total) % total
+}
 const sizes = computed(() => (Array.isArray(product.value?.sizes) ? product.value.sizes : []))
 const hasSizes = computed(() => sizes.value.length > 0)
 const relatedProducts = computed(() =>
@@ -375,12 +399,12 @@ function openCheckout() {
           class="grid grid-cols-1 gap-6 rounded-lg border border-border bg-card p-4 shadow-[0_1px_2px_rgb(24_33_63/0.08)] sm:p-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10 lg:p-8"
           :aria-labelledby="`product-title-${product.id}`"
         >
-          <div class="lg:sticky lg:top-24 lg:self-start">
+          <div class="grid gap-3 lg:sticky lg:top-24 lg:self-start">
             <div
               class="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg border border-border sm:aspect-square"
-              :class="product.imageUrl ? 'bg-card' : visualClass(product.id)"
+              :class="activeImageUrl ? 'bg-card' : visualClass(product.id)"
             >
-              <ProductImage :src="product.imageUrl" :name="product.name" eager>
+              <ProductImage :src="activeImageUrl" :name="product.name" eager>
                 <IconPackage
                   class="relative"
                   :size="88"
@@ -388,14 +412,58 @@ function openCheckout() {
                   aria-hidden="true"
                 />
               </ProductImage>
+              <template v-if="galleryImages.length > 1">
+                <button
+                  type="button"
+                  class="absolute left-3 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full border border-border bg-card/90 text-foreground shadow-sm transition hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  :aria-label="t('productDetail.previousImage')"
+                  @click="stepImage(-1)"
+                >
+                  <IconChevronLeft :size="18" :stroke-width="2" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  class="absolute right-3 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full border border-border bg-card/90 text-foreground shadow-sm transition hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  :aria-label="t('productDetail.nextImage')"
+                  @click="stepImage(1)"
+                >
+                  <IconChevronRight :size="18" :stroke-width="2" aria-hidden="true" />
+                </button>
+                <span
+                  class="absolute bottom-3 left-3 rounded-md bg-foreground/75 px-2.5 py-1 text-xs font-semibold tabular-nums text-background"
+                >
+                  {{ activeImageIndex + 1 }} / {{ galleryImages.length }}
+                </span>
+              </template>
               <button
-                v-if="product.imageUrl"
+                v-if="activeImageUrl"
                 type="button"
                 class="absolute bottom-3 right-3 grid size-10 place-items-center rounded-md border border-border bg-card/90 text-foreground shadow-[0_1px_2px_rgb(24_33_63/0.08)] transition hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 :aria-label="t('productDetail.zoomImage')"
                 @click="imagePreviewOpen = true"
               >
                 <IconZoomIn :size="20" :stroke-width="1.8" aria-hidden="true" />
+              </button>
+            </div>
+            <div
+              v-if="galleryImages.length > 1"
+              class="flex gap-2 overflow-x-auto pb-1"
+            >
+              <button
+                v-for="(url, index) in galleryImages"
+                :key="url"
+                type="button"
+                :aria-label="t('productDetail.selectImage', { index: index + 1 })"
+                :aria-current="activeImageIndex === index ? 'true' : undefined"
+                :class="[
+                  'relative size-16 shrink-0 overflow-hidden rounded-md border bg-card transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:size-20',
+                  activeImageIndex === index
+                    ? 'border-primary ring-2 ring-primary/30'
+                    : 'border-border opacity-75 hover:opacity-100',
+                ]"
+                @click="activeImageIndex = index"
+              >
+                <ProductImage :src="url" :name="`${product.name} ${index + 1}`" />
               </button>
             </div>
           </div>
@@ -683,11 +751,11 @@ function openCheckout() {
       </Button>
     </div>
 
-    <Dialog v-if="product?.imageUrl" v-model:open="imagePreviewOpen">
+    <Dialog v-if="activeImageUrl" v-model:open="imagePreviewOpen">
       <DialogContent :aria-describedby="undefined" class="max-w-2xl p-4 sm:p-6">
         <DialogHeader class="flex flex-row items-center justify-between gap-3">
           <DialogTitle class="truncate text-base font-semibold text-foreground">
-            {{ product.name }}
+            {{ product?.name }}
           </DialogTitle>
           <DialogClose as-child>
             <Button
@@ -701,7 +769,30 @@ function openCheckout() {
           </DialogClose>
         </DialogHeader>
         <div class="relative aspect-square w-full overflow-hidden rounded-lg border border-border bg-card">
-          <ProductImage :src="product.imageUrl" :name="product.name" eager />
+          <ProductImage :src="activeImageUrl" :name="product?.name ?? ''" eager />
+          <template v-if="galleryImages.length > 1">
+            <button
+              type="button"
+              class="absolute left-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full border border-border bg-card/90 text-foreground shadow-sm transition hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              :aria-label="t('productDetail.previousImage')"
+              @click="stepImage(-1)"
+            >
+              <IconChevronLeft :size="20" :stroke-width="2" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full border border-border bg-card/90 text-foreground shadow-sm transition hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              :aria-label="t('productDetail.nextImage')"
+              @click="stepImage(1)"
+            >
+              <IconChevronRight :size="20" :stroke-width="2" aria-hidden="true" />
+            </button>
+            <span
+              class="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md bg-foreground/75 px-3 py-1 text-xs font-semibold tabular-nums text-background"
+            >
+              {{ activeImageIndex + 1 }} / {{ galleryImages.length }}
+            </span>
+          </template>
         </div>
       </DialogContent>
     </Dialog>

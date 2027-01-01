@@ -14,7 +14,8 @@ public class CatalogErrorHandler {
 
   @ExceptionHandler({
     HandlerMethodValidationException.class,
-    MethodArgumentTypeMismatchException.class
+    MethodArgumentTypeMismatchException.class,
+    IllegalArgumentException.class
   })
   ResponseEntity<ErrorResponse> handleInvalidQuery() {
     return ResponseEntity.badRequest()

@@ -19,6 +19,7 @@ export interface ProductSize {
 
 export interface ProductDetail extends ProductListItem {
   description: string | null
+  imageUrls?: string[]
   sizes?: ProductSize[]
   relatedProducts?: ProductListItem[]
 }
@@ -32,13 +33,21 @@ export async function getProducts(
   options: {
     after?: string | null
     q?: string
+    minPrice?: number | null
+    maxPrice?: number | null
     signal?: AbortSignal
   } = {},
 ): Promise<ProductPage> {
   const page = await request<ProductPage>({
     method: 'GET',
     url: '/products',
-    params: { limit: 20, after: options.after ?? undefined, q: options.q || undefined },
+    params: {
+      limit: 20,
+      after: options.after ?? undefined,
+      q: options.q || undefined,
+      minPrice: options.minPrice ?? undefined,
+      maxPrice: options.maxPrice ?? undefined,
+    },
     signal: options.signal,
   })
 
