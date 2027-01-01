@@ -49,11 +49,17 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
           WHERE p.active = TRUE
             AND (:after = 0 OR p.id < :after)
             AND LOWER(p.name) LIKE :pattern ESCAPE '!'
+            AND (CAST(:minPrice AS NUMERIC) IS NULL OR p.price >= CAST(:minPrice AS NUMERIC))
+            AND (CAST(:maxPrice AS NUMERIC) IS NULL OR p.price <= CAST(:maxPrice AS NUMERIC))
           ORDER BY p.id DESC
           """,
       nativeQuery = true)
   List<ProductView> findActivePage(
-      @Param("after") long after, @Param("pattern") String pattern, Pageable pageable);
+      @Param("after") long after,
+      @Param("pattern") String pattern,
+      @Param("minPrice") BigDecimal minPrice,
+      @Param("maxPrice") BigDecimal maxPrice,
+      Pageable pageable);
 
   @Query(
       value =
@@ -115,6 +121,17 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
           """,
       nativeQuery = true)
   List<SizeView> findSizesByProductId(@Param("productId") Long productId);
+
+  @Query(
+      value =
+          """
+          SELECT image_key
+          FROM shopflow.product_images
+          WHERE product_id = :productId
+          ORDER BY sort_order, id
+          """,
+      nativeQuery = true)
+  List<String> findImageKeysByProductId(@Param("productId") Long productId);
 
   @Query(
       value = "SELECT * FROM shopflow.products WHERE id = :id AND active = TRUE FOR UPDATE",

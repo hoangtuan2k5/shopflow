@@ -231,8 +231,88 @@ class CatalogControllerTests {
     mockMvc
         .perform(get("/products/{id}", productId))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.imageUrls.length()").value(0))
         .andExpect(jsonPath("$.sizes.length()").value(0))
         .andExpect(jsonPath("$.relatedProducts.length()").value(0));
+  }
+
+  @Test
+  void returnsOrderedDeduplicatedGalleryImagesInProductDetail() throws Exception {
+    long productId = insertProduct("Purifier Gallery", "Multi-photo product", "3500000", true);
+    insertInventory(productId, 5, 0);
+    jdbcTemplate.update(
+        "UPDATE shopflow.products SET image_key = 'products/curated/cover.jpg' WHERE id = ?",
+        productId);
+    jdbcTemplate.update(
+        "INSERT INTO shopflow.product_images (product_id, image_key, sort_order) VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?)",
+        productId,
+        "products/curated/cover.jpg",
+        1,
+        productId,
+        "products/curated/angle-2.jpg",
+        2,
+        productId,
+        "products/curated/angle-3.jpg",
+        3);
+
+    mockMvc
+        .perform(get("/products/{id}", productId))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.imageUrl")
+                .value(org.hamcrest.Matchers.endsWith("/products/curated/cover.jpg")))
+        .andExpect(jsonPath("$.imageUrls.length()").value(3))
+        .andExpect(
+            jsonPath("$.imageUrls[0]")
+                .value(org.hamcrest.Matchers.endsWith("/products/curated/cover.jpg")))
+        .andExpect(
+            jsonPath("$.imageUrls[1]")
+                .value(org.hamcrest.Matchers.endsWith("/products/curated/angle-2.jpg")))
+        .andExpect(
+            jsonPath("$.imageUrls[2]")
+                .value(org.hamcrest.Matchers.endsWith("/products/curated/angle-3.jpg")));
+  }
+
+  @Test
+  void filtersCatalogByPriceRangeAndValidatesBounds() throws Exception {
+    long cheap = insertProduct("Máy lọc mini", null, "1500000", true);
+    long mid = insertProduct("Máy lọc vừa", null, "3500000", true);
+    long premium = insertProduct("Máy lọc cao cấp", null, "7500000", true);
+    insertProduct("Màng lọc thay thế", null, "3500000", true);
+    insertInventory(cheap, 5, 0);
+    insertInventory(mid, 5, 0);
+    insertInventory(premium, 5, 0);
+
+    mockMvc
+        .perform(
+            get("/products")
+                .param("minPrice", "2000000")
+                .param("maxPrice", "5000000")
+                .param("q", "máy lọc"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(mid));
+
+    mockMvc
+        .perform(get("/products").param("minPrice", "3500000"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(3));
+
+    mockMvc
+        .perform(get("/products").param("maxPrice", "1500000"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(cheap));
+
+    mockMvc
+        .perform(get("/products").param("minPrice", "5000000").param("maxPrice", "2000000"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400));
+
+    mockMvc
+        .perform(get("/products").param("minPrice", "-1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400));
   }
 
   private long insertProduct(String name, String description, String price, boolean active) {

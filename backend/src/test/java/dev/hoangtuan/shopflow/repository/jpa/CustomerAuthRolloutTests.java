@@ -277,18 +277,24 @@ class CustomerAuthRolloutTests {
           && (table.startsWith("auth_")
               || table.startsWith("spring_session")
               || table.equals("account_delivery_details"))) continue;
-      if (beforeSize && (table.equals("product_sizes") || table.equals("size_inventory_items")))
-        continue;
+      if (beforeSize
+          && (table.equals("product_sizes")
+              || table.equals("size_inventory_items")
+              || table.equals("product_images"))) continue;
       String row = "to_jsonb(t)";
       if (legacy && table.equals("users"))
         row += " - ARRAY['email','email_verified_at','google_issuer','google_sub','auth_version']";
       if (table.equals("auth_email_challenges")) row += " - 'issued_auth_version'";
       if (legacy && table.equals("orders")) row += " - 'account_user_id'";
       if (beforeSize && table.equals("products"))
-        row += " - ARRAY['category','description','updated_at']";
+        row += " - ARRAY['category','description','active','updated_at']";
       if (beforeSize && table.equals("order_items")) row += " - ARRAY['size_id','size_label']";
       if (beforeSize && (table.equals("stock_movements") || table.equals("receiving_records")))
         row += " - 'size_id'";
+      String whereClause = "";
+      if (beforeSize && table.equals("products")) whereClause = " WHERE t.id <= 36";
+      else if (beforeSize && table.equals("inventory_items"))
+        whereClause = " WHERE t.product_id <= 36";
       String data =
           jdbc.queryForObject(
               "SELECT COALESCE(jsonb_agg(("
@@ -298,9 +304,7 @@ class CustomerAuthRolloutTests {
                   + ")::text)::text,'[]') FROM shopflow."
                   + table
                   + " t"
-                  + (beforeSize && table.equals("products")
-                      ? " WHERE t.name NOT LIKE '[Demo]%'"
-                      : ""),
+                  + whereClause,
               String.class);
       digests.put(
           table,

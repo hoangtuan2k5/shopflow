@@ -58,15 +58,81 @@ void cart.refresh()
 const selectedProductId = ref<number | null>(null)
 const searchQuery = ref('')
 const normalizedSearch = ref('')
+const minPriceInput = ref('')
+const maxPriceInput = ref('')
+const appliedMinPrice = ref<number | null>(null)
+const appliedMaxPrice = ref<number | null>(null)
+
+function parsePriceInput(raw: string): number | null {
+  const digits = raw.replace(/[^\d]/g, '')
+  if (!digits) return null
+  const value = Number(digits)
+  return Number.isSafeInteger(value) && value >= 0 ? value : null
+}
+
+const priceRangeError = computed(() => {
+  const min = parsePriceInput(minPriceInput.value)
+  const max = parsePriceInput(maxPriceInput.value)
+  return min !== null && max !== null && min > max
+})
+
+const hasActiveFilters = computed(
+  () =>
+    searchQuery.value.trim().length > 0 ||
+    minPriceInput.value.trim().length > 0 ||
+    maxPriceInput.value.trim().length > 0,
+)
+
+const pricePresets = computed(() => [
+  { id: 'all', label: t('catalog.priceFilter.presets.all'), min: null, max: null },
+  { id: 'under1m', label: t('catalog.priceFilter.presets.under1m'), min: null, max: 1000000 },
+  { id: 'from1to3m', label: t('catalog.priceFilter.presets.from1to3m'), min: 1000000, max: 3000000 },
+  { id: 'from3to6m', label: t('catalog.priceFilter.presets.from3to6m'), min: 3000000, max: 6000000 },
+  { id: 'above6m', label: t('catalog.priceFilter.presets.above6m'), min: 6000000, max: null },
+])
+
+function isPresetActive(min: number | null, max: number | null) {
+  return appliedMinPrice.value === min && appliedMaxPrice.value === max
+}
+
+function applyPricePreset(min: number | null, max: number | null) {
+  clearTimeout(priceTimer)
+  minPriceInput.value = min === null ? '' : String(min)
+  maxPriceInput.value = max === null ? '' : String(max)
+  appliedMinPrice.value = min
+  appliedMaxPrice.value = max
+}
+
+function clearAllFilters() {
+  clearTimeout(searchTimer)
+  clearTimeout(priceTimer)
+  searchQuery.value = ''
+  normalizedSearch.value = ''
+  minPriceInput.value = ''
+  maxPriceInput.value = ''
+  appliedMinPrice.value = null
+  appliedMaxPrice.value = null
+}
+
 let searchTimer: ReturnType<typeof setTimeout> | undefined
+let priceTimer: ReturnType<typeof setTimeout> | undefined
 watch(searchQuery, (query) => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
     const next = query.trim().toLocaleLowerCase('vi')
     if (next !== normalizedSearch.value) {
-      queryClient.removeQueries({ queryKey: ['products', 'pages', next], exact: true })
       normalizedSearch.value = next
     }
+  }, 300)
+})
+watch([minPriceInput, maxPriceInput], () => {
+  clearTimeout(priceTimer)
+  priceTimer = setTimeout(() => {
+    const min = parsePriceInput(minPriceInput.value)
+    const max = parsePriceInput(maxPriceInput.value)
+    if (min !== null && max !== null && min > max) return
+    appliedMinPrice.value = min
+    appliedMaxPrice.value = max
   }, 300)
 })
 const cartOpen = ref(false)
@@ -89,7 +155,13 @@ const deliveryProfile = useQuery({
   retry: false,
 })
 
-const productsQuery = useProductPages(normalizedSearch)
+const productsQuery = useProductPages(
+  computed(() => ({
+    q: normalizedSearch.value,
+    minPrice: appliedMinPrice.value,
+    maxPrice: appliedMaxPrice.value,
+  })),
+)
 const loadMoreAnchor = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | undefined
 function loadMore() {
@@ -119,6 +191,7 @@ watch(
 )
 onUnmounted(() => {
   clearTimeout(searchTimer)
+  clearTimeout(priceTimer)
   observer?.disconnect()
 })
 
@@ -476,16 +549,71 @@ function closeProduct() {
             </p>
           </div>
           <Button
-            v-if="searchQuery"
+            v-if="hasActiveFilters"
             variant="outline"
             size="sm"
             type="button"
-            @click="searchQuery = ''"
+            @click="clearAllFilters"
           >
             <IconX :size="16" :stroke-width="1.8" aria-hidden="true" />
-            {{ t('catalog.clearSearch') }}
+            {{ t('catalog.clearFilters') }}
           </Button>
         </header>
+
+        <div
+          class="mb-5 grid gap-3 rounded-xl border border-border bg-card p-3.5 shadow-[0_1px_2px_rgb(24_33_63/0.06)] sm:p-4"
+          role="region"
+          :aria-label="t('catalog.priceFilter.label')"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="mr-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+              {{ t('catalog.priceFilter.label') }}:
+            </span>
+            <button
+              v-for="preset in pricePresets"
+              :key="preset.id"
+              type="button"
+              :aria-pressed="isPresetActive(preset.min, preset.max)"
+              :class="[
+                'rounded-full border px-3 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1',
+                isPresetActive(preset.min, preset.max)
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-background text-foreground hover:border-primary/50 hover:bg-secondary/60',
+              ]"
+              @click="applyPricePreset(preset.min, preset.max)"
+            >
+              {{ preset.label }}
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <span>{{ t('catalog.priceFilter.minLabel') }}</span>
+              <input
+                v-model="minPriceInput"
+                type="text"
+                inputmode="numeric"
+                :placeholder="t('catalog.priceFilter.minPlaceholder')"
+                :aria-label="t('catalog.priceFilter.minLabel')"
+                class="h-9 w-40 rounded-md border border-border bg-background px-2.5 text-sm text-foreground tabular-nums placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-44"
+              />
+            </label>
+            <span class="text-sm text-muted-foreground" aria-hidden="true">–</span>
+            <label class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <span>{{ t('catalog.priceFilter.maxLabel') }}</span>
+              <input
+                v-model="maxPriceInput"
+                type="text"
+                inputmode="numeric"
+                :placeholder="t('catalog.priceFilter.maxPlaceholder')"
+                :aria-label="t('catalog.priceFilter.maxLabel')"
+                class="h-9 w-40 rounded-md border border-border bg-background px-2.5 text-sm text-foreground tabular-nums placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-44"
+              />
+            </label>
+            <p v-if="priceRangeError" role="alert" class="text-xs font-semibold text-destructive">
+              {{ t('catalog.priceFilter.invalidRange') }}
+            </p>
+          </div>
+        </div>
 
         <div
           v-if="productsQuery.isPending.value"
@@ -531,7 +659,7 @@ function closeProduct() {
         </div>
 
         <div
-          v-else-if="products.length === 0 && !normalizedSearch"
+          v-else-if="products.length === 0 && !normalizedSearch && appliedMinPrice === null && appliedMaxPrice === null"
           class="grid justify-items-center gap-3 rounded-xl border border-dashed border-border bg-card py-16 text-center"
         >
           <div class="grid size-12 place-items-center rounded-lg bg-secondary text-primary">
@@ -554,8 +682,8 @@ function closeProduct() {
             <p class="font-semibold">{{ t('catalog.noResultsTitle') }}</p>
             <p class="mt-1 text-sm text-muted-foreground">{{ t('catalog.noResultsHint') }}</p>
           </div>
-          <Button variant="outline" type="button" @click="searchQuery = ''">
-            {{ t('catalog.clearSearch') }}
+          <Button variant="outline" type="button" @click="clearAllFilters">
+            {{ t('catalog.clearFilters') }}
           </Button>
         </div>
 

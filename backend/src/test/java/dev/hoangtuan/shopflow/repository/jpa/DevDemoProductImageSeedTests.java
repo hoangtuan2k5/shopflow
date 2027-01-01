@@ -55,18 +55,30 @@ class DevDemoProductImageSeedTests {
         jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM shopflow.products WHERE image_key IS NULL OR image_key = ''",
             Integer.class);
-    assertThat(totalProducts).isEqualTo(48);
+    assertThat(totalProducts).isEqualTo(78);
     assertThat(missingImages).isZero();
 
     List<String> keys =
         jdbcTemplate.queryForList(
             "SELECT DISTINCT image_key FROM shopflow.products ORDER BY image_key", String.class);
     Path demoDir = Path.of("../frontend/public/demo-images").normalize();
-    assertThat(keys).hasSize(44);
+    assertThat(keys).hasSize(74);
     for (String key : keys) {
-      assertThat(key).endsWith(".svg");
+      assertThat(key).matches(".*\\.(svg|jpg)$");
       assertThat(Files.isRegularFile(demoDir.resolve(key)))
           .as("Missing demo image file %s", key)
+          .isTrue();
+    }
+
+    List<String> galleryKeys =
+        jdbcTemplate.queryForList(
+            "SELECT DISTINCT image_key FROM shopflow.product_images ORDER BY image_key",
+            String.class);
+    assertThat(galleryKeys).hasSizeGreaterThanOrEqualTo(50);
+    for (String key : galleryKeys) {
+      assertThat(key).endsWith(".jpg");
+      assertThat(Files.isRegularFile(demoDir.resolve(key)))
+          .as("Missing curated gallery image file %s", key)
           .isTrue();
     }
 
