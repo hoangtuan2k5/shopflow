@@ -106,6 +106,7 @@ function applyPricePreset(min: number | null, max: number | null) {
 function clearAllFilters() {
   clearTimeout(searchTimer)
   clearTimeout(priceTimer)
+  queryClient.removeQueries({ queryKey: ['products', 'pages', '', null, null], exact: true })
   searchQuery.value = ''
   normalizedSearch.value = ''
   minPriceInput.value = ''
@@ -121,6 +122,10 @@ watch(searchQuery, (query) => {
   searchTimer = setTimeout(() => {
     const next = query.trim().toLocaleLowerCase('vi')
     if (next !== normalizedSearch.value) {
+      queryClient.removeQueries({
+        queryKey: ['products', 'pages', next, appliedMinPrice.value, appliedMaxPrice.value],
+        exact: true,
+      })
       normalizedSearch.value = next
     }
   }, 300)
