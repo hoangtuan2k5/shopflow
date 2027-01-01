@@ -140,8 +140,8 @@ class CustomerIdentityMigrationTests {
             .load();
     h2.migrate();
     h2.validate();
-    assertThat(pg.info().current().getVersion().toString()).isEqualTo("13");
-    assertThat(h2.info().current().getVersion().toString()).isEqualTo("13");
+    assertThat(pg.info().current().getVersion().toString()).isEqualTo("14");
+    assertThat(h2.info().current().getVersion().toString()).isEqualTo("14");
   }
 
   @Test
@@ -324,7 +324,10 @@ class CustomerIdentityMigrationTests {
   private java.util.List<java.util.Map<String, Object>> preservedRows(String table) {
     if (table.equals("products")) {
       return jdbc.queryForList(
-          "SELECT id, name, price, active, low_stock_threshold, image_key, created_at FROM products WHERE name NOT LIKE '[Demo]%' ORDER BY id");
+          "SELECT id, name, price, low_stock_threshold, image_key, created_at FROM products WHERE id <= 36 ORDER BY id");
+    }
+    if (table.equals("inventory_items")) {
+      return jdbc.queryForList("SELECT * FROM inventory_items WHERE product_id <= 36 ORDER BY id");
     }
     return jdbc.queryForList("SELECT * FROM " + table + " ORDER BY id");
   }

@@ -136,9 +136,12 @@ record ChatContext(
       var terms =
           switch (name) {
             case "màng lọc không khí" -> List.of(name, "màng lọc", "lõi lọc");
-            case "cảm biến độ ẩm" -> List.of(name, "cảm biến");
             case "máy lọc không khí" -> List.of(name, "máy lọc");
-            default -> List.of(name);
+            default ->
+                name.startsWith("cảm biến")
+                    ? List.of(
+                        name, "cảm biến", "nhiệt ẩm kế", "máy đo không khí", "đo bụi", "đo co2")
+                    : List.of(name);
           };
       for (String term : terms) {
         int index = text.indexOf(term);

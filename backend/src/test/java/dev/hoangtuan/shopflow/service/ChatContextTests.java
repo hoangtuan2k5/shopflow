@@ -52,6 +52,14 @@ class ChatContextTests {
     assertThat(switched.category()).isEqualTo("Cảm biến độ ẩm");
     assertThat(switched.hasBudget()).isFalse();
     assertThat(switched.query()).doesNotContain("Máy lọc");
+
+    var airMonitorCategories =
+        List.of("Máy lọc không khí", "Màng lọc không khí", "Cảm biến không khí và độ ẩm");
+    assertThat(
+            ChatContext.from(
+                    new ChatRequest("Máy đo CO2 và nhiệt ẩm kế", List.of()), airMonitorCategories)
+                .category())
+        .isEqualTo("Cảm biến không khí và độ ẩm");
   }
 
   @ParameterizedTest

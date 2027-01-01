@@ -125,7 +125,7 @@ test('Searching the entire catalog preserves cart items and clearing search star
   await page.keyboard.press('Escape')
   await page.getByRole('searchbox', { name: 'Search products' }).fill('No such item')
   await expect(page.getByText('No products found')).toBeVisible()
-  await page.getByRole('button', { name: 'Clear search', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).first().click()
   await expect(page.locator('article')).toHaveCount(20)
   expect(state.requests.at(-1)).toEqual({ after: 0, q: '' })
   await page.getByRole('button', { name: 'Open cart', exact: true }).click()

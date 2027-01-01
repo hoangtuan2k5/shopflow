@@ -29,7 +29,7 @@ public class NineRouterClient {
   private static final Pattern MONEY =
       Pattern.compile(
           "(?U)(?<!đánh\\s)\\bgiá\\s*(?:là|khoảng|chỉ|:)?\\s*\\d+(?:[.,]\\d+)*(?:k\\b|\\b)"
-              + "|(?<!\\d)\\d{1,3}(?:[.,\\p{Zs}]\\d{3})++(?!\\d|\\s*(?:m[²³]?|cm|mm|kg|g|w|kw|hz|pa|l|rpm|giờ|phút|ngày|lần)\\b)"
+              + "|(?<!\\d)\\d{1,3}(?:[.,\\p{Zs}]\\d{3})++(?!\\d|\\s*(?:m[²³]?|cm|mm|kg|g|w|kw|hz|pa|l|rpm|ion|mah|db|µm|um|giờ|phút|ngày|tháng|năm|lần)\\b)"
               + "|(?<!\\d)(?![248](?-i:K)\\b)\\d[\\d\\s.,]*+(?:₫|\\$|(?:đ|đồng|vnd|vnđ|usd|triệu|củ|tr|k|nghìn|ngàn|million|thousand)(?!\\p{L}))"
               + "|(?:\\$|₫|vnd|vnđ|usd)\\s*\\d",
           Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
@@ -56,6 +56,7 @@ public class NineRouterClient {
   private final String baseUrl;
   private final String key;
   private final String prompt;
+  private final ChatKnowledgeBase knowledge;
   private final JsonMapper json =
       JsonMapper.builder()
           .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -70,6 +71,9 @@ public class NineRouterClient {
     this.baseUrl = baseUrl;
     this.key = key;
     this.prompt = prompt.getContentAsString(StandardCharsets.UTF_8);
+    this.knowledge =
+        new ChatKnowledgeBase(
+            new org.springframework.core.io.ClassPathResource("chat-knowledge-base.md"));
   }
 
   public void requireKey() {
@@ -111,6 +115,8 @@ public class NineRouterClient {
     try {
       // Keep the question last; Map.of order changes between restarts.
       var data = new LinkedHashMap<String, Object>();
+      String domainKnowledge = knowledge.select(request);
+      if (!domainKnowledge.isEmpty()) data.put("DOMAIN_KNOWLEDGE", domainKnowledge);
       data.put("CATALOG_CANDIDATES", candidates);
       data.put("HISTORY", request.history());
       data.put("QUESTION", request.question());

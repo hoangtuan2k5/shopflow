@@ -2,6 +2,8 @@ package dev.hoangtuan.shopflow.repository.jpa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,33 +16,91 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class DemoCatalogMigrationTests {
 
+  private static final Pattern MONEY =
+      Pattern.compile(
+          "(?U)(?<!đánh\\s)\\bgiá\\s*(?:là|khoảng|chỉ|:)?\\s*\\d+(?:[.,]\\d+)*(?:k\\b|\\b)"
+              + "|(?<!\\d)\\d{1,3}(?:[.,\\p{Zs}]\\d{3})++(?!\\d|\\s*(?:m[²³]?|cm|mm|kg|g|w|kw|hz|pa|l|rpm|ion|mah|db|µm|um|giờ|phút|ngày|tháng|năm|lần)\\b)"
+              + "|(?<!\\d)(?![248](?-i:K)\\b)\\d[\\d\\s.,]*+(?:₫|\\$|(?:đ|đồng|vnd|vnđ|usd|triệu|củ|tr|k|nghìn|ngàn|million|thousand)(?!\\p{L}))"
+              + "|(?:\\$|₫|vnd|vnđ|usd)\\s*\\d",
+          Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
   @Autowired private JdbcTemplate jdbcTemplate;
 
   @Test
-  void enrichesDemoCatalogWithoutInventingStock() {
+  void replacesActiveCatalogWithCuratedAirPurifierLineup() {
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE", Integer.class))
-        .isEqualTo(40);
+        .isEqualTo(30);
     assertThat(
             jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM shopflow.inventory_items WHERE on_hand_stock > 0",
+                "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND category = 'Máy lọc không khí'",
                 Integer.class))
-        .isEqualTo(36);
+        .isEqualTo(14);
     assertThat(
             jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM shopflow.products WHERE category IS NOT NULL", Integer.class))
-        .isEqualTo(40);
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM shopflow.products WHERE name LIKE '[Demo]%' AND description LIKE '%demo%'",
+                "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND category = 'Màng lọc không khí'",
                 Integer.class))
-        .isEqualTo(4);
+        .isEqualTo(13);
     assertThat(
             jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM shopflow.inventory_items i JOIN shopflow.products p ON p.id = i.product_id WHERE p.name LIKE '[Demo]%' AND i.on_hand_stock > 0",
+                "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND category = 'Cảm biến không khí và độ ẩm'",
+                Integer.class))
+        .isEqualTo(3);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopflow.inventory_items i JOIN shopflow.products p ON p.id = i.product_id WHERE p.active = TRUE AND i.on_hand_stock > 0",
+                Integer.class))
+        .isEqualTo(30);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND image_key LIKE 'products/curated/%.jpg'",
+                Integer.class))
+        .isEqualTo(30);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(DISTINCT product_id) FROM shopflow.product_images pi JOIN shopflow.products p ON p.id = pi.product_id WHERE p.active = TRUE",
+                Integer.class))
+        .isEqualTo(30);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT MIN(cnt) FROM (SELECT COUNT(*) AS cnt FROM shopflow.product_images pi JOIN shopflow.products p ON p.id = pi.product_id WHERE p.active = TRUE GROUP BY pi.product_id) counts",
+                Integer.class))
+        .isGreaterThanOrEqualTo(2);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND name LIKE '[Demo]%'",
                 Integer.class))
         .isZero();
+    // Legacy items are deactivated rather than deleted so historical order FKs remain valid.
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopflow.products WHERE active = FALSE", Integer.class))
+        .isEqualTo(40);
+
+    List<String> purifierDescriptions =
+        jdbcTemplate.queryForList(
+            "SELECT description FROM shopflow.products WHERE active = TRUE AND category = 'Máy lọc không khí'",
+            String.class);
+    assertThat(purifierDescriptions)
+        .hasSize(14)
+        .allSatisfy(
+            desc ->
+                assertThat(desc)
+                    .contains(
+                        "CADR",
+                        "m²",
+                        "dB",
+                        "Phù hợp nhất:",
+                        "Lý do nên mua:",
+                        "Điểm cần cân nhắc:"));
+
+    List<String> allDescriptions =
+        jdbcTemplate.queryForList(
+            "SELECT description FROM shopflow.products WHERE active = TRUE", String.class);
+    assertThat(allDescriptions)
+        .allSatisfy(
+            desc -> assertThat(MONEY.matcher(desc).find()).as("Price in: %s", desc).isFalse());
   }
 
   @Test
