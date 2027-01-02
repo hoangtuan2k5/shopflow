@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import ProductImage from './ProductImage.vue'
+import ChatMarkdown from './ChatMarkdown.vue'
 
 const props = defineProps<{ onDetail: boolean; productName?: string }>()
 const emit = defineEmits<{ product: [id: number] }>()
@@ -27,9 +28,14 @@ const open = ref(false)
 const draft = ref('')
 const invalid = ref(false)
 const messages = ref<(ChatMessage & { products?: ProductListItem[] })[]>([])
-// shortcut: component-only history clears on reload; persist only if account-linked chat becomes a requirement.
+const conversationId =
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `conv-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+// shortcut: component-only history clears on reload; persisted server-side for owner review.
 const history = ref<ChatMessage[]>([])
 const lastRequest = ref<ChatRequest | null>(null)
+const shownProductIds = ref<number[]>([])
 const log = ref<HTMLElement | null>(null)
 const input = ref<HTMLTextAreaElement | null>(null)
 const pendingProduct = ref<number | null>(null)
@@ -40,11 +46,14 @@ const partial = ref('')
 const mutation = useMutation({
   mutationFn: (request: ChatRequest) => {
     partial.value = ''
-    return sendChatMessage(request, (text) => (partial.value += text))
+    return sendChatMessage(request, (text) => (partial.value += text), conversationId)
   },
   retry: false,
   onSuccess(response, request) {
     messages.value.push({ role: 'assistant', content: response.reply, products: response.products })
+    if (response.products.length) {
+      shownProductIds.value = response.products.map((product) => product.id)
+    }
     history.value = [
       ...history.value,
       { role: 'user' as const, content: request.question },
@@ -95,7 +104,8 @@ function submit() {
       context.push({ role: 'user', content: viewing.slice(0, 2000) })
     }
   }
-  const request = { question, history: context }
+  const request: ChatRequest = { question, history: context }
+  if (shownProductIds.value.length) request.shownProductIds = [...shownProductIds.value]
   messages.value.push({ role: 'user', content: question })
   lastRequest.value = request
   draft.value = ''
@@ -208,15 +218,12 @@ watch(
             {{ message.role === 'user' ? t('chat.you') : t('chat.assistant') }}
           </p>
           <p
-            :class="
-              message.role === 'user'
-                ? 'rounded-2xl rounded-tr-sm bg-primary p-3.5 text-primary-foreground'
-                : 'text-foreground'
-            "
-            class="whitespace-pre-wrap break-words text-sm leading-relaxed [overflow-wrap:anywhere]"
+            v-if="message.role === 'user'"
+            class="whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-primary p-3.5 text-sm leading-relaxed text-primary-foreground [overflow-wrap:anywhere]"
           >
             {{ message.content }}
           </p>
+          <ChatMarkdown v-else :text="message.content" />
           <div v-if="message.products?.length" class="mt-3 space-y-2">
             <button
               v-for="product in message.products"
@@ -261,11 +268,7 @@ watch(
           >
             {{ t('chat.assistant') }}
           </p>
-          <p
-            class="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]"
-          >
-            {{ partial }}
-          </p>
+          <ChatMarkdown :text="partial" />
         </article>
         <p
           v-else-if="mutation.isPending.value"

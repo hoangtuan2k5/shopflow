@@ -227,7 +227,13 @@ class ChatControllerTests {
             "{\"question\":\"filter\",\"history\":[null]}",
             "{\"question\":\"filter\",\"history\":[{\"role\":\"user\",\"content\":\""
                 + "x".repeat(2001)
-                + "\"}]}")) {
+                + "\"}]}",
+            "{\"question\":\"filter\",\"shownProductIds\":[1,1]}",
+            "{\"question\":\"filter\",\"shownProductIds\":[1,2,3,4]}",
+            "{\"question\":\"filter\",\"shownProductIds\":[0]}",
+            "{\"question\":\"filter\",\"shownProductIds\":[-5]}",
+            "{\"question\":\"filter\",\"shownProductIds\":[null]}",
+            "{\"question\":\"filter\",\"shownProductIds\":\"bad\"}")) {
       mvc.perform(chat(body)).andExpect(status().isBadRequest());
     }
     verifyNoInteractions(search, gemma);
@@ -346,6 +352,30 @@ class ChatControllerTests {
             jsonPath("$.reply").value(org.hamcrest.Matchers.containsString("chưa tìm thấy")));
     answer(call -> new ModelReply("", List.of(80001L)));
     mvc.perform(chat("{\"question\":\"filter\"}")).andExpect(status().isServiceUnavailable());
+  }
+
+  @Test
+  void usesShownCardOrderForOrdinalFollowUpWithoutSearching() throws Exception {
+    mvc.perform(
+            chat(
+                """
+        {"question":"Mẫu thứ 1 có gì đáng chú ý?","shownProductIds":[80001]}
+        """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.products.length()").value(1))
+        .andExpect(jsonPath("$.products[0].id").value(80001));
+    verifyNoInteractions(search);
+    verify(gemma)
+        .generate(
+            anyString(),
+            argThat(
+                r ->
+                    r.shownProductIds().equals(List.of(80001L))
+                        && r.history().isEmpty()
+                        && "Mẫu thứ 1 có gì đáng chú ý?".equals(r.question())),
+            argThat(c -> c.size() == 1 && ((Candidate) c.getFirst()).id() == 80001L),
+            any(Duration.class),
+            any());
   }
 
   @Test

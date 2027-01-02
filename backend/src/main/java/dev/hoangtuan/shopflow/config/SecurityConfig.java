@@ -115,6 +115,8 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/catalog-index", "/catalog-index/**")
                     .hasRole(SHOP_OWNER)
+                    .requestMatchers("/chat-history", "/chat-history/**")
+                    .hasRole(SHOP_OWNER)
                     .requestMatchers("/dashboard", "/dashboard/**")
                     .hasRole(SHOP_OWNER)
                     .requestMatchers(HttpMethod.GET, "/returns/orders")

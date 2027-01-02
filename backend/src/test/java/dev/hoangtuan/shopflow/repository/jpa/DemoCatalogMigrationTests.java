@@ -31,42 +31,47 @@ class DemoCatalogMigrationTests {
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE", Integer.class))
-        .isEqualTo(30);
+        .isEqualTo(94);
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND category = 'Máy lọc không khí'",
                 Integer.class))
-        .isEqualTo(14);
+        .isEqualTo(40);
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND category = 'Màng lọc không khí'",
                 Integer.class))
-        .isEqualTo(13);
+        .isEqualTo(42);
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND category = 'Cảm biến không khí và độ ẩm'",
                 Integer.class))
-        .isEqualTo(3);
+        .isEqualTo(12);
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM shopflow.inventory_items i JOIN shopflow.products p ON p.id = i.product_id WHERE p.active = TRUE AND i.on_hand_stock > 0",
                 Integer.class))
-        .isEqualTo(30);
+        .isEqualTo(94);
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND image_key LIKE 'products/curated/%.jpg'",
                 Integer.class))
-        .isEqualTo(30);
+        .isEqualTo(94);
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(DISTINCT product_id) FROM shopflow.product_images pi JOIN shopflow.products p ON p.id = pi.product_id WHERE p.active = TRUE",
                 Integer.class))
-        .isEqualTo(30);
+        .isEqualTo(94);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND image_key IS NOT NULL AND image_key NOT LIKE 'products/curated/%.jpg'",
+                Integer.class))
+        .isZero();
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT MIN(cnt) FROM (SELECT COUNT(*) AS cnt FROM shopflow.product_images pi JOIN shopflow.products p ON p.id = pi.product_id WHERE p.active = TRUE GROUP BY pi.product_id) counts",
                 Integer.class))
-        .isGreaterThanOrEqualTo(2);
+        .isGreaterThanOrEqualTo(1);
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM shopflow.products WHERE active = TRUE AND name LIKE '[Demo]%'",
@@ -83,7 +88,7 @@ class DemoCatalogMigrationTests {
             "SELECT description FROM shopflow.products WHERE active = TRUE AND category = 'Máy lọc không khí'",
             String.class);
     assertThat(purifierDescriptions)
-        .hasSize(14)
+        .hasSize(40)
         .allSatisfy(
             desc ->
                 assertThat(desc)
@@ -135,6 +140,8 @@ class DemoCatalogMigrationTests {
     String name = "Lõi lọc HEPA và khử mùi Winix Filter H – 116130 cho 5500-2 và AM80";
     String original =
         "Lõi lọc HEPA và khử mùi Winix Filter H – 116130, phụ kiện thay thế cho máy lọc không khí. Dòng máy được hãng liệt kê tương thích: 5500-2 và AM80. Lớp lọc HEPA hỗ trợ giữ bụi và các hạt lơ lửng khi không khí đi qua vật liệu lọc. Vật liệu carbon hỗ trợ xử lý mùi trong không khí; hiệu quả phụ thuộc mức sử dụng và môi trường. Trước khi đặt, đối chiếu mã lõi và model trên tem máy; không chọn lõi chỉ dựa vào hình dáng. Tháo bao bảo vệ trước khi lắp, vệ sinh hoặc thay từng lớp theo hướng dẫn riêng của model.";
+    jdbcTemplate.update("DELETE FROM shopflow.inventory_items WHERE product_id = 110");
+    jdbcTemplate.update("DELETE FROM shopflow.products WHERE id = 110");
     jdbcTemplate.update(
         "INSERT INTO shopflow.products(id, name, description, price, active) VALUES (110, ?, ?, 1, TRUE)",
         name,

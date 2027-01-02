@@ -280,7 +280,9 @@ class CustomerAuthRolloutTests {
       if (beforeSize
           && (table.equals("product_sizes")
               || table.equals("size_inventory_items")
-              || table.equals("product_images"))) continue;
+              || table.equals("product_images")
+              || table.startsWith("chat_")
+              || table.startsWith("catalog_index_"))) continue;
       String row = "to_jsonb(t)";
       if (legacy && table.equals("users"))
         row += " - ARRAY['email','email_verified_at','google_issuer','google_sub','auth_version']";

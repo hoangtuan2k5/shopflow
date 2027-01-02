@@ -1,6 +1,7 @@
 package dev.hoangtuan.shopflow.service;
 
 import dev.hoangtuan.shopflow.dto.chat.ChatRequest;
+import dev.hoangtuan.shopflow.model.chat.ChatFollowUps;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
@@ -53,8 +54,10 @@ final class ChatOpeners {
 
   static List<String> options(String question, ChatContext context) {
     String text = ChatRules.normalize(question);
-    if (text.contains("so sanh") || text.contains("khac nhau") || text.contains("khac gi"))
-      return COMPARE;
+    if (text.contains("so sanh")
+        || text.contains("khac nhau")
+        || text.contains("khac gi")
+        || ChatFollowUps.isFollowUp(question)) return COMPARE;
     if (context.hasBudget()) return BUDGET;
     if (context.category() == null) return GENERAL;
     String category = context.category().toLowerCase(Locale.ROOT);

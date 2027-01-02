@@ -15,9 +15,19 @@ public class CatalogIndexErrorHandler {
     MethodArgumentTypeMismatchException.class,
     MissingServletRequestParameterException.class
   })
-  ResponseEntity<ErrorResponse> invalidQuery() {
-    return ResponseEntity.badRequest()
-        .body(new ErrorResponse("q must be nonblank and limit must be between 1 and 20", 400));
+  ResponseEntity<ErrorResponse> invalidQuery(Exception exception) {
+    String message =
+        exception instanceof IllegalArgumentException
+                && exception.getMessage() != null
+                && !exception.getMessage().isBlank()
+            ? exception.getMessage()
+            : "q must be nonblank and limit must be between 1 and 20";
+    return ResponseEntity.badRequest().body(new ErrorResponse(message, 400));
+  }
+
+  @ExceptionHandler(IllegalStateException.class)
+  ResponseEntity<ErrorResponse> conflict(IllegalStateException exception) {
+    return ResponseEntity.status(409).body(new ErrorResponse(exception.getMessage(), 409));
   }
 
   @ExceptionHandler(SearchUnavailableException.class)

@@ -34,19 +34,50 @@ public class CatalogIndexService {
   }
 
   public synchronized IndexResult index() {
+    return index(batchSize, ProgressListener.NOOP);
+  }
+
+  public synchronized IndexResult index(int effectiveBatchSize, ProgressListener listener) {
+    if (effectiveBatchSize < 1) {
+      throw new IllegalArgumentException("Embedding batch size must be positive");
+    }
     gemini.requireKey();
     var products = repository.findActiveProducts();
+    int total = products.size();
+    listener.onProgress(total, 0, "PREPARING", null);
     qdrant.ensureCollection();
     // shortcut: synchronous full re-embedding without retry/cache; reconsider above 1000 products
     // or recurring 429s.
-    for (int start = 0; start < products.size(); start += batchSize) {
-      var batch = products.subList(start, Math.min(start + batchSize, products.size()));
+    for (int start = 0; start < total; start += effectiveBatchSize) {
+      var batch = products.subList(start, Math.min(start + effectiveBatchSize, total));
+      listener.onProgress(total, start, "EMBEDDING", batch.getFirst().name());
       qdrant.upsert(batch, gemini.products(batch));
+      listener.onProgress(total, start + batch.size(), "EMBEDDING", batch.getLast().name());
     }
+    listener.onProgress(total, total, "CLEANING", null);
     var active = new HashSet<>(products.stream().map(ProductText::id).toList());
     var removed = qdrant.ids().stream().filter(id -> !active.contains(id)).toList();
     qdrant.delete(removed);
-    return new IndexResult(products.size(), removed.size(), dimensions);
+    return new IndexResult(total, removed.size(), dimensions);
+  }
+
+  public void requireKey() {
+    gemini.requireKey();
+  }
+
+  public List<ProductText> activeProducts() {
+    return repository.findActiveProducts();
+  }
+
+  public int dimensions() {
+    return dimensions;
+  }
+
+  @FunctionalInterface
+  public interface ProgressListener {
+    ProgressListener NOOP = (total, processed, step, productName) -> {};
+
+    void onProgress(int total, int processed, String step, String productName);
   }
 
   public List<SearchResult> search(String query, int limit) {
