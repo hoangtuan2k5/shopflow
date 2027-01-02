@@ -9,6 +9,7 @@ export interface ChatMessage {
 export interface ChatRequest {
   question: string
   history: ChatMessage[]
+  shownProductIds?: number[]
 }
 
 const responseSchema = z.object({
@@ -27,7 +28,13 @@ const responseSchema = z.object({
 })
 
 /** Read JSON lines: `delta` lines carry reply text, the last line is the complete response. */
-export async function sendChatMessage(data: ChatRequest, onDelta: (text: string) => void) {
+export async function sendChatMessage(
+  data: ChatRequest,
+  onDelta: (text: string) => void,
+  conversationId?: string,
+) {
+  const headers: Record<string, string> = { Accept: 'application/x-ndjson, application/json' }
+  if (conversationId) headers['X-Chat-Conversation-Id'] = conversationId
   const stream = await request<ReadableStream<Uint8Array>>({
     method: 'POST',
     url: '/chat/messages',
@@ -35,7 +42,7 @@ export async function sendChatMessage(data: ChatRequest, onDelta: (text: string)
     timeout: 50_000,
     adapter: 'fetch',
     responseType: 'stream',
-    headers: { Accept: 'application/x-ndjson, application/json' },
+    headers,
   })
   const reader = stream.getReader()
   const decoder = new TextDecoder()

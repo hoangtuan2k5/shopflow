@@ -2,6 +2,8 @@ package dev.hoangtuan.shopflow.integration.ai;
 
 import dev.hoangtuan.shopflow.dto.chat.ChatRequest;
 import dev.hoangtuan.shopflow.exception.chat.ChatUnavailableException;
+import dev.hoangtuan.shopflow.model.chat.Candidate;
+import dev.hoangtuan.shopflow.model.chat.ChatFollowUps;
 import dev.hoangtuan.shopflow.model.chat.ModelReply;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -10,6 +12,7 @@ import java.io.InputStreamReader;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,11 +37,26 @@ public class NineRouterClient {
               + "|(?:\\$|₫|vnd|vnđ|usd)\\s*\\d",
           Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
-  private static final String REMINDER =
-      "Danh sách đã được lọc đúng ngân sách của khách. Khách đã thấy câu chào và câu báo chờ, nên đi"
-          + " thẳng vào nội dung tư vấn, không nhắc lại câu hỏi. Luôn viết ít nhất một câu trả lời"
-          + " khách bằng tiếng Việt trước, xưng \"em\", gọi khách là \"mình\", không dùng \"bạn\", không"
-          + " viết ID, priceRank hay số tiền, rồi kết thúc bằng dòng IDS.";
+  private static final String BASE_REMINDER =
+      "CATALOG_CANDIDATES đã được lọc theo nhu cầu hiện tại. Đây là câu hỏi MỚI NHẤT trong QUESTION;"
+          + " HISTORY chỉ để tham khảo và tuyệt đối không chép lại/lặp lại câu trả lời cũ. Khách đã"
+          + " thấy câu mở đầu, nên đi thẳng vào nội dung tư vấn, không chào lại, không nhắc lại câu"
+          + " hỏi, không mở đầu bằng \"Dạ\". Trả lời thật gọn (khoảng 150–220 từ) bằng tiếng Việt,"
+          + " xưng \"em\", gọi khách là \"mình\", không gọi khách là \"em\", không dùng \"bạn\","
+          + " không viết ID, priceRank hay số tiền. Nếu khách hỏi follow-up (mẫu thứ 3, vì sao đắt"
+          + " hơn, có đáng mua không...), xác định đúng sản phẩm theo khối FOCUS (nếu có) hoặc theo"
+          + " thứ tự đánh số trong câu trả lời trước, nêu tên sản phẩm và trả lời trực tiếp 2–3 khác"
+          + " biệt thực chất, không lặp lại 3 mục cho cả 3 máy. Khi gợi ý nhiều sản phẩm, đánh số"
+          + " theo đúng thứ tự productIds ở dòng IDS. Kết thúc bằng dòng IDS.";
+  private static final String FOCUS_REMINDER =
+      "CATALOG_CANDIDATES đã được lọc theo nhu cầu hiện tại. Đây là câu hỏi MỚI NHẤT trong QUESTION;"
+          + " HISTORY chỉ để tham khảo và tuyệt đối không chép/lặp lại câu trả lời cũ. Khách đã thấy"
+          + " câu mở đầu, nên đi thẳng vào nội dung tư vấn, không chào lại, không nhắc lại câu hỏi,"
+          + " không mở đầu bằng \"Dạ\". Trả lời gọn (khoảng 150–220 từ; follow-up tối đa 120 từ)"
+          + " bằng tiếng Việt, xưng \"em\", gọi khách là \"mình\", không gọi khách là \"em\","
+          + " không dùng \"bạn\", không viết ID, priceRank hay số tiền (kể cả số tiền chênh"
+          + " lệch/tiết kiệm). Khi gợi ý nhiều sản phẩm, đánh số 1., 2., 3. đúng thứ tự productIds ở"
+          + " dòng IDS. Kết thúc bằng dòng IDS.";
   // The model sometimes puts the footer on the last line of the reply.
   private static final Pattern FOOTER = Pattern.compile("(?<!\\S)IDS:");
   private static final Pattern IDS = Pattern.compile("\\s*(\\d{1,18}(?:\\s*,\\s*\\d{1,18})*)?\\s*");
@@ -120,7 +138,7 @@ public class NineRouterClient {
       data.put("CATALOG_CANDIDATES", candidates);
       data.put("HISTORY", request.history());
       data.put("QUESTION", request.question());
-      var input = json.writeValueAsString(data) + "\n\n" + REMINDER;
+      var input = json.writeValueAsString(data) + "\n\n" + reminder(request, candidates);
       var body =
           Map.of(
               "model",
@@ -151,6 +169,85 @@ public class NineRouterClient {
       // Never surface upstream bodies, request content or credentials in public errors.
       throw new ChatUnavailableException();
     }
+  }
+
+  private String reminder(ChatRequest request, List<?> candidates) {
+    var shown = shownCandidates(request, candidates);
+    if (shown == null) return BASE_REMINDER;
+    var focus = ChatFollowUps.focus(request.question(), request.shownProductIds());
+    int ordinal = focus.map(ChatFollowUps.Focus::ordinal).orElse(0);
+    Long targetId = focus.map(ChatFollowUps.Focus::targetId).orElse(null);
+    var order = new StringBuilder();
+    for (int i = 0; i < shown.size(); i++) {
+      var candidate = shown.get(i);
+      if (i > 0) order.append("; ");
+      order
+          .append(i + 1)
+          .append(". ")
+          .append(candidate.name())
+          .append(" (priceRank ")
+          .append(candidate.priceRank())
+          .append(')');
+    }
+    var block = new StringBuilder(FOCUS_REMINDER).append("\n\nFOCUS: ");
+    if (targetId != null && ordinal >= 1 && ordinal <= shown.size()) {
+      var target = shown.get(ordinal - 1);
+      block
+          .append("Khách nói \"mẫu thứ ")
+          .append(ordinal)
+          .append(" / số ")
+          .append(ordinal)
+          .append("\". Theo thứ tự thẻ sản phẩm đã hiển thị: ")
+          .append(order)
+          .append(". Sản phẩm khách đang hỏi là **")
+          .append(target.name())
+          .append("** (id ")
+          .append(target.id())
+          .append("). Hãy trả lời trực tiếp câu hỏi mới nhất về đúng mẫu này: nêu rõ tên mẫu ngay")
+          .append(" đầu câu trả lời, 2–3 khác biệt thực chất so với các mẫu còn lại (chỉ lấy từ")
+          .append(" CATALOG_CANDIDATES), 1 điểm cần cân nhắc và 1 trường hợp nên chọn mẫu rẻ hơn")
+          .append(
+              " hoặc phù hợp hơn. Không liệt kê lại đặc điểm của cả 3 máy, không nhắc lại câu trả")
+          .append(
+              " lời cũ. Khi nói phù hợp phòng, chỉ dùng \"diện tích lọc sâu thực tế (4.8 ACH)\"")
+          .append(
+              " của từng mẫu, không dùng diện tích hãng công bố. Không viết ID, priceRank hay số")
+          .append(" tiền (kể cả số tiền chênh lệch/tiết kiệm). Kết thúc bằng dòng IDS chỉ gồm ")
+          .append(target.id())
+          .append('.');
+    } else {
+      block
+          .append(
+              "Khách đang hỏi follow-up về các mẫu đã hiển thị. Theo thứ tự thẻ sản phẩm đã hiển")
+          .append(" thị: ")
+          .append(order)
+          .append(". Hãy trả lời trực tiếp câu hỏi mới nhất dựa trên các mẫu đã hiển thị này và")
+          .append(
+              " CATALOG_CANDIDATES: nêu rõ tên mẫu liên quan, 2–3 khác biệt thực chất, 1 điểm cần")
+          .append(" cân nhắc và chốt mẫu nào phù hợp với ai hơn; không lặp lại 3 mục cho cả 3 máy,")
+          .append(" không nhắc lại câu trả lời cũ. Nếu khách hỏi mẫu thứ mấy không có trong thứ tự")
+          .append(
+              " trên, hỏi lại ngắn 1 câu. Khi nói phù hợp phòng, chỉ dùng \"diện tích lọc sâu thực")
+          .append(" tế (4.8 ACH)\" của từng mẫu, không dùng diện tích hãng công bố. Không viết ID,")
+          .append(
+              " priceRank hay số tiền (kể cả số tiền chênh lệch/tiết kiệm). Kết thúc bằng dòng IDS")
+          .append(" gồm các mẫu đã chọn (tối đa 3).");
+    }
+    return block.toString();
+  }
+
+  private static List<Candidate> shownCandidates(ChatRequest request, List<?> candidates) {
+    var ids = request.shownProductIds();
+    if (ids == null || ids.isEmpty() || candidates == null || candidates.size() != ids.size())
+      return null;
+    var shown = new ArrayList<Candidate>(candidates.size());
+    for (int i = 0; i < ids.size(); i++) {
+      Long id = ids.get(i);
+      if (id == null || !(candidates.get(i) instanceof Candidate candidate)) return null;
+      if (candidate.id() != id) return null;
+      shown.add(candidate);
+    }
+    return shown;
   }
 
   private ModelReply read(InputStream body, Consumer<String> onText) throws IOException {

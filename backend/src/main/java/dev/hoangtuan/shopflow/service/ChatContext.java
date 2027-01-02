@@ -157,14 +157,23 @@ record ChatContext(
   }
 
   static ChatRequest modelRequest(ChatRequest request) {
+    return modelRequest(request, false, List.of());
+  }
+
+  static ChatRequest modelRequest(
+      ChatRequest request, boolean followUp, List<Long> shownProductIds) {
     // Database filtering already enforces the current budget, and the model echoes amounts it sees.
+    // A follow-up drops old assistant prose so the model answers the new question instead of
+    // parroting it.
     var history =
         request.history().stream()
+            .filter(m -> !followUp || "user".equals(m.role()))
             .map(m -> new ChatRequest.Message(m.role(), withoutAmounts(m.content())))
             .filter(m -> !m.content().isEmpty())
             .toList();
     String question = withoutAmounts(request.question());
-    return new ChatRequest(question.isEmpty() ? request.question() : question, history);
+    var shown = shownProductIds == null ? List.<Long>of() : List.copyOf(shownProductIds);
+    return new ChatRequest(question.isEmpty() ? request.question() : question, history, shown);
   }
 
   private static String withoutAmounts(String text) {

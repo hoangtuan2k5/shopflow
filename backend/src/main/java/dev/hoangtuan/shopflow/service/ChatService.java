@@ -6,8 +6,10 @@ import dev.hoangtuan.shopflow.dto.chat.ChatResponse;
 import dev.hoangtuan.shopflow.exception.chat.ChatUnavailableException;
 import dev.hoangtuan.shopflow.integration.ai.NineRouterClient;
 import dev.hoangtuan.shopflow.model.chat.Candidate;
+import dev.hoangtuan.shopflow.model.chat.ChatFollowUps;
 import dev.hoangtuan.shopflow.model.chat.ModelReply;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -56,6 +58,10 @@ public class ChatService {
    * after this method returns or throws.
    */
   public ChatResponse send(ChatRequest request, Consumer<String> onText) {
+    return sendWithMeta(request, onText).response();
+  }
+
+  public ChatTurnResult sendWithMeta(ChatRequest request, Consumer<String> onText) {
     long deadline = System.nanoTime() + Duration.ofSeconds(45).toNanos();
     var lock = new Object();
     var open = new boolean[] {true};
@@ -86,32 +92,51 @@ public class ChatService {
     }
   }
 
-  private ChatResponse recommend(ChatRequest request, long deadline, Consumer<String> onText) {
+  public record ChatTurnResult(ChatResponse response, String replySource) {}
+
+  private ChatTurnResult recommend(ChatRequest request, long deadline, Consumer<String> onText) {
     var categories = catalog.activeCategories();
     var fixed = ChatRules.reply(request.question(), categories);
-    if (fixed.isPresent()) return new ChatResponse(fixed.get(), java.util.List.of());
+    if (fixed.isPresent()) {
+      return new ChatTurnResult(new ChatResponse(fixed.get(), java.util.List.of()), "RULE");
+    }
     var context = ChatContext.from(request, categories);
     if (context.query().isBlank()) {
-      return new ChatResponse("Dạ, mình muốn tìm sản phẩm nào khác ạ?", java.util.List.of());
+      return new ChatTurnResult(
+          new ChatResponse("Dạ, mình muốn tìm sản phẩm nào khác ạ?", java.util.List.of()), "RULE");
     }
     router.requireKey();
     quota.take();
-    int limit = context.hasBudget() ? 30 : 5;
-    remaining(deadline);
-    var matches = search.search(context.query(), limit);
-    var ids =
-        matches.stream()
-            .filter(m -> m.score() >= scoreFloor)
-            .map(CatalogSearch.Match::productId)
-            .distinct()
-            .limit(limit)
-            .toList();
-    var candidates = catalog.findActiveByIds(ids, context);
-    if (candidates.isEmpty() && (context.hasBudget() || context.category() != null))
-      return noMatch();
+    var shownIds =
+        request.shownProductIds() == null
+            ? List.<Long>of()
+            : request.shownProductIds().stream().filter(id -> id != null).distinct().toList();
+    var focus = ChatFollowUps.focus(request.question(), shownIds);
+    boolean focused = false;
+    List<ProductDto.Detail> candidates = List.of();
+    if (focus.isPresent()) {
+      candidates = catalog.findActiveByIds(shownIds, context);
+      focused = !shownIds.isEmpty() && candidates.size() == shownIds.size();
+    }
+    if (!focused) {
+      int limit = context.hasBudget() ? 30 : 5;
+      remaining(deadline);
+      var matches = search.search(context.query(), limit);
+      var ids =
+          matches.stream()
+              .filter(m -> m.score() >= scoreFloor)
+              .map(CatalogSearch.Match::productId)
+              .distinct()
+              .limit(limit)
+              .toList();
+      candidates = catalog.findActiveByIds(ids, context);
+      if (candidates.isEmpty() && (context.hasBudget() || context.category() != null))
+        return new ChatTurnResult(noMatch(), "NO_MATCH");
+    }
     // The model repeats any amount it sees, so give it the price order instead of prices.
+    var selected = candidates;
     var described =
-        candidates.stream()
+        selected.stream()
             .map(
                 p ->
                     new Candidate(
@@ -120,7 +145,7 @@ public class ChatService {
                         p.description(),
                         p.stockStatus().name(),
                         1
-                            + candidates.stream()
+                            + selected.stream()
                                 .filter(other -> other.price().compareTo(p.price()) < 0)
                                 .count()))
             .toList();
@@ -130,14 +155,22 @@ public class ChatService {
     String opener = ChatOpeners.pick(request, context);
     onText.accept(opener + " ");
     ModelReply answer =
-        router.generate(primary, ChatContext.modelRequest(request), described, timeout, onText);
+        router.generate(
+            primary,
+            ChatContext.modelRequest(request, focus.isPresent(), focused ? shownIds : List.of()),
+            described,
+            timeout,
+            onText);
     if (answer.reply().isBlank()) {
-      if (answer.productIds().isEmpty()) return noMatch();
+      if (answer.productIds().isEmpty()) return new ChatTurnResult(noMatch(), "NO_MATCH");
       throw new ChatUnavailableException();
     }
     var allowed = candidates.stream().map(ProductDto.Detail::id).collect(Collectors.toSet());
+    var targetId = focused ? focus.map(ChatFollowUps.Focus::targetId).orElse(null) : null;
     var chosen =
-        answer.productIds().stream().filter(allowed::contains).distinct().limit(3).toList();
+        targetId != null
+            ? (answer.productIds().isEmpty() ? List.<Long>of() : List.of(targetId))
+            : answer.productIds().stream().filter(allowed::contains).distinct().limit(3).toList();
     var current =
         catalog.findActiveByIds(chosen, context).stream()
             .collect(Collectors.toMap(ProductDto.Detail::id, Function.identity()));
@@ -152,8 +185,8 @@ public class ChatService {
             .toList();
     remaining(deadline);
     if (products.size() != chosen.size() || (products.isEmpty() && !answer.productIds().isEmpty()))
-      return noMatch();
-    return new ChatResponse(opener + " " + answer.reply(), products);
+      return new ChatTurnResult(noMatch(), "NO_MATCH");
+    return new ChatTurnResult(new ChatResponse(opener + " " + answer.reply(), products), "AI");
   }
 
   private ChatResponse noMatch() {

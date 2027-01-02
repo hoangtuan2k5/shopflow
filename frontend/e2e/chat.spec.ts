@@ -51,6 +51,32 @@ test('Guest question returns real product cards and opens the existing detail di
   expect(errors).toEqual([])
 })
 
+test('Follow-up sends the last shown product ids in card order', async ({ page }) => {
+  await setup(page)
+  const other = { ...product, id: 111, name: 'Other Filter' }
+  const requests: { question: string; history: unknown[]; shownProductIds?: number[] }[] = []
+  await page.route('**/api/chat/messages', async (route) => {
+    requests.push(route.request().postDataJSON())
+    await route.fulfill({
+      json: {
+        reply: `Reply ${requests.length}`,
+        products: requests.length === 1 ? [other, product] : [],
+      },
+    })
+  })
+  await open(page)
+  await ask(page, 'Which filters?')
+  await expect(page.getByTestId('chat-assistant')).toHaveCount(1)
+  expect(requests[0]).not.toHaveProperty('shownProductIds')
+  await ask(page, 'Why is the second one pricier?')
+  await expect(page.getByTestId('chat-assistant')).toHaveCount(2)
+  expect(requests[1]!.shownProductIds).toEqual([111, 110])
+  // A reply without cards keeps the previously displayed order for the next follow-up.
+  await ask(page, 'And the first one?')
+  await expect(page.getByTestId('chat-assistant')).toHaveCount(3)
+  expect(requests[2]!.shownProductIds).toEqual([111, 110])
+})
+
 test('Chat product thumbnails load eagerly while catalog thumbnails keep lazy loading', async ({
   page,
 }) => {
@@ -172,6 +198,26 @@ test('403 asks for a reload, invalid payload is rejected and text is never rende
   await page.getByRole('button', { name: 'Try the same question again' }).click()
   await expect(page.getByTestId('chat-assistant')).toContainText('<img src=x')
   await expect(page.getByTestId('chat-assistant').locator('img')).toHaveCount(0)
+})
+
+test('Renders bold and numbered markdown in assistant replies without raw asterisks', async ({
+  page,
+}) => {
+  await setup(page, 'vi')
+  await page.route('**/api/chat/messages', (route) =>
+    route.fulfill({
+      json: {
+        reply: '1. **Sự phù hợp**: phòng 10 m².\n\n2. **Lý do nên mua**: chạy êm.',
+        products: [],
+      },
+    }),
+  )
+  await open(page)
+  await ask(page, 'Phòng ngủ 10m2')
+  const assistant = page.getByTestId('chat-assistant')
+  await expect(assistant.locator('strong', { hasText: 'Sự phù hợp' })).toBeVisible()
+  await expect(assistant.locator('strong', { hasText: 'Lý do nên mua' })).toBeVisible()
+  await expect(assistant).not.toContainText('**')
 })
 
 test('Loading prevents duplicate sends, blank input is disabled, Escape restores focus', async ({

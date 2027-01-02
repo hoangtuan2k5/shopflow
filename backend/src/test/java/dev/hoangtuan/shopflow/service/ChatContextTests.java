@@ -203,4 +203,26 @@ class ChatContextTests {
     assertThat(switched.hasBudget()).isFalse();
     assertThat(switched.query()).isEqualTo("Cảm biến độ ẩm");
   }
+
+  @Test
+  void followUpDropsAssistantHistoryAndKeepsShownIds() {
+    var history =
+        List.of(
+            new ChatRequest.Message("user", "Máy lọc không khí dưới 3 triệu"),
+            new ChatRequest.Message("assistant", "Mẫu thứ 3 là Levoit Core 300 giá 2.390.000"));
+    var request = new ChatRequest("sao mẫu thứ 3 đắt hơn?", history, List.of(145L, 136L, 155L));
+
+    var regular = ChatContext.modelRequest(request);
+    assertThat(regular.history()).hasSize(2);
+    assertThat(regular.shownProductIds()).isEmpty();
+
+    var followUp = ChatContext.modelRequest(request, true, List.of(145L, 136L, 155L));
+    assertThat(followUp.history()).hasSize(1);
+    assertThat(followUp.history().getFirst().role()).isEqualTo("user");
+    assertThat(followUp.history().getFirst().content()).doesNotContain("3 triệu");
+    assertThat(followUp.question()).isEqualTo("sao mẫu thứ 3 đắt hơn?");
+    assertThat(followUp.shownProductIds()).containsExactly(145L, 136L, 155L);
+
+    assertThat(ChatContext.modelRequest(request, true, null).shownProductIds()).isEmpty();
+  }
 }

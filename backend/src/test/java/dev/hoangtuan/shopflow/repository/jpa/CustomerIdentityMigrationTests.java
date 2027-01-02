@@ -140,8 +140,8 @@ class CustomerIdentityMigrationTests {
             .load();
     h2.migrate();
     h2.validate();
-    assertThat(pg.info().current().getVersion().toString()).isEqualTo("14");
-    assertThat(h2.info().current().getVersion().toString()).isEqualTo("14");
+    assertThat(pg.info().current().getVersion().toString()).isEqualTo("16");
+    assertThat(h2.info().current().getVersion().toString()).isEqualTo("16");
   }
 
   @Test

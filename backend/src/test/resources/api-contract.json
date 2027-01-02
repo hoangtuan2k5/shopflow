@@ -37,6 +37,34 @@
         }
       }
     },
+    "/catalog-index/schedule" : {
+      "put" : {
+        "tags" : [ "catalog-index-controller" ],
+        "operationId" : "updateSchedule",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ScheduleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/account/delivery" : {
       "get" : {
         "tags" : [ "Account" ],
@@ -308,6 +336,14 @@
       "post" : {
         "tags" : [ "chat-controller" ],
         "operationId" : "send",
+        "parameters" : [ {
+          "name" : "X-Chat-Conversation-Id",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -343,6 +379,24 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/IndexResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog-index/runs" : {
+      "post" : {
+        "tags" : [ "catalog-index-controller" ],
+        "operationId" : "startRun",
+        "responses" : {
+          "202" : {
+            "description" : "Accepted",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunSummary"
                 }
               }
             }
@@ -914,6 +968,130 @@
         }
       }
     },
+    "/chat-history" : {
+      "get" : {
+        "tags" : [ "chat-history-controller" ],
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "name" : "q",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : ""
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50
+          }
+        }, {
+          "name" : "offset",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat-history/{conversationId}" : {
+      "get" : {
+        "tags" : [ "chat-history-controller" ],
+        "operationId" : "detail",
+        "parameters" : [ {
+          "name" : "conversationId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat-history/export" : {
+      "get" : {
+        "tags" : [ "chat-history-controller" ],
+        "operationId" : "export",
+        "parameters" : [ {
+          "name" : "format",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "md"
+          }
+        }, {
+          "name" : "conversationId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog-index/status" : {
+      "get" : {
+        "tags" : [ "catalog-index-controller" ],
+        "operationId" : "status",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalog-index/search" : {
       "get" : {
         "tags" : [ "catalog-index-controller" ],
@@ -1034,6 +1212,128 @@
         },
         "lowStock" : {
           "type" : "boolean"
+        }
+      }
+    },
+    "ScheduleRequest" : {
+      "type" : "object",
+      "properties" : {
+        "intervalDays" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "productChangeThreshold" : {
+          "type" : "integer",
+          "format" : "int32"
+        }
+      }
+    },
+    "RunSummary" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "triggerType" : {
+          "type" : "string"
+        },
+        "status" : {
+          "type" : "string"
+        },
+        "totalProducts" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "processedProducts" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "indexedCount" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "removedCount" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "dimensions" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "currentStep" : {
+          "type" : "string"
+        },
+        "currentProductName" : {
+          "type" : "string"
+        },
+        "errorMessage" : {
+          "type" : "string"
+        },
+        "startedAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        },
+        "finishedAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        }
+      }
+    },
+    "Settings" : {
+      "type" : "object",
+      "properties" : {
+        "intervalDays" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "productChangeThreshold" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "lastIndexedAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        },
+        "nextRunAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        },
+        "pendingProductChanges" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "updatedAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        }
+      }
+    },
+    "StatusResponse" : {
+      "type" : "object",
+      "properties" : {
+        "settings" : {
+          "$ref" : "#/components/schemas/Settings"
+        },
+        "activeProductCount" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "pendingChanges" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "running" : {
+          "type" : "boolean"
+        },
+        "currentRun" : {
+          "$ref" : "#/components/schemas/RunSummary"
+        },
+        "recentRuns" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/components/schemas/RunSummary"
+          }
         }
       }
     },
@@ -1477,6 +1777,13 @@
           "type" : "array",
           "items" : {
             "$ref" : "#/components/schemas/Message"
+          }
+        },
+        "shownProductIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       }
@@ -2037,6 +2344,135 @@
         },
         "paidAmount" : {
           "type" : "string"
+        }
+      }
+    },
+    "ConversationPage" : {
+      "type" : "object",
+      "properties" : {
+        "items" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/components/schemas/ConversationSummary"
+          }
+        },
+        "total" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "limit" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "offset" : {
+          "type" : "integer",
+          "format" : "int32"
+        }
+      }
+    },
+    "ConversationSummary" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string"
+        },
+        "userId" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "username" : {
+          "type" : "string"
+        },
+        "displayName" : {
+          "type" : "string"
+        },
+        "messageCount" : {
+          "type" : "integer",
+          "format" : "int32"
+        },
+        "lastQuestion" : {
+          "type" : "string"
+        },
+        "lastReplyPreview" : {
+          "type" : "string"
+        },
+        "hasError" : {
+          "type" : "boolean"
+        },
+        "createdAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        },
+        "updatedAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        }
+      }
+    },
+    "ConversationDetail" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string"
+        },
+        "userId" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "username" : {
+          "type" : "string"
+        },
+        "displayName" : {
+          "type" : "string"
+        },
+        "createdAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        },
+        "updatedAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        },
+        "messages" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/components/schemas/MessageItem"
+          }
+        }
+      }
+    },
+    "MessageItem" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "integer",
+          "format" : "int64"
+        },
+        "role" : {
+          "type" : "string"
+        },
+        "content" : {
+          "type" : "string"
+        },
+        "replySource" : {
+          "type" : "string"
+        },
+        "productIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "status" : {
+          "type" : "string"
+        },
+        "errorCode" : {
+          "type" : "string"
+        },
+        "createdAt" : {
+          "type" : "string",
+          "format" : "date-time"
         }
       }
     },

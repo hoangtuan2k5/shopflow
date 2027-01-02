@@ -1,11 +1,14 @@
 package dev.hoangtuan.shopflow.integration.ai;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 import dev.hoangtuan.shopflow.dto.chat.ChatRequest;
 import dev.hoangtuan.shopflow.exception.chat.ChatUnavailableException;
+import dev.hoangtuan.shopflow.model.chat.Candidate;
 import dev.hoangtuan.shopflow.model.chat.ModelReply;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -157,6 +160,107 @@ class NineRouterClientTests {
       assertThat(sent.toString()).doesNotContainPattern("\\d");
       server.verify();
     }
+  }
+
+  private List<Candidate> shownCandidates() {
+    return List.of(
+        new Candidate(145, "Xiaomi 4 Compact", "desc", "IN_STOCK", 1),
+        new Candidate(136, "Sharp FP-J30E-A", "desc", "IN_STOCK", 2),
+        new Candidate(155, "Levoit Core 300", "desc", "IN_STOCK", 3));
+  }
+
+  @Test
+  void injectsFocusForOrdinalFollowUpUsingShownCardOrder() {
+    var builder = RestClient.builder().baseUrl("https://router.invalid/v1");
+    var server = MockRestServiceServer.bindTo(builder).build();
+    server
+        .expect(requestTo("https://router.invalid/v1/chat/completions"))
+        .andExpect(
+            jsonPath("$.messages[1].content").value(containsString("follow-up tối đa 120 từ")))
+        .andExpect(
+            jsonPath("$.messages[1].content")
+                .value(
+                    containsString(
+                        "FOCUS: Khách nói \"mẫu thứ 3 / số 3\". Theo thứ tự thẻ sản phẩm đã hiển"
+                            + " thị: 1. Xiaomi 4 Compact (priceRank 1); 2. Sharp FP-J30E-A"
+                            + " (priceRank 2); 3. Levoit Core 300 (priceRank 3).")))
+        .andExpect(
+            jsonPath("$.messages[1].content")
+                .value(containsString("Sản phẩm khách đang hỏi là **Levoit Core 300** (id 155).")))
+        .andExpect(
+            jsonPath("$.messages[1].content")
+                .value(containsString("Kết thúc bằng dòng IDS chỉ gồm 155.")))
+        .andRespond(
+            withSuccess(
+                response("Levoit Core 300 đáng cân nhắc nhờ HEPA H13.\nIDS: 155", "stop"),
+                MediaType.TEXT_EVENT_STREAM));
+    var request =
+        new ChatRequest(
+            "sao mấy số 3 lại đắt hơn 2 máy còn lại?",
+            List.of(new ChatRequest.Message("user", "Máy lọc không khí dưới 3 triệu")),
+            List.of(145L, 136L, 155L));
+    var reply = client.generate(builder.build(), "model", request, shownCandidates(), text -> {});
+    assertThat(reply)
+        .isEqualTo(new ModelReply("Levoit Core 300 đáng cân nhắc nhờ HEPA H13.", List.of(155L)));
+    server.verify();
+  }
+
+  @Test
+  void injectsFocusWithoutSingleTargetForPriceComparison() {
+    var builder = RestClient.builder().baseUrl("https://router.invalid/v1");
+    var server = MockRestServiceServer.bindTo(builder).build();
+    server
+        .expect(requestTo("https://router.invalid/v1/chat/completions"))
+        .andExpect(
+            jsonPath("$.messages[1].content")
+                .value(
+                    containsString(
+                        "FOCUS: Khách đang hỏi follow-up về các mẫu đã hiển thị. Theo thứ tự thẻ"
+                            + " sản phẩm đã hiển thị: 1. Xiaomi 4 Compact (priceRank 1);"
+                            + " 2. Sharp FP-J30E-A (priceRank 2); 3. Levoit Core 300"
+                            + " (priceRank 3).")))
+        .andExpect(
+            jsonPath("$.messages[1].content")
+                .value(not(containsString("Sản phẩm khách đang hỏi là"))))
+        .andRespond(
+            withSuccess(
+                response("Levoit Core 300 cao hơn nhờ HEPA H13.\nIDS: 145, 136, 155", "stop"),
+                MediaType.TEXT_EVENT_STREAM));
+    var request =
+        new ChatRequest(
+            "vì sao nó đắt hơn 2 máy còn lại?",
+            List.of(new ChatRequest.Message("user", "Máy lọc không khí dưới 3 triệu")),
+            List.of(145L, 136L, 155L));
+    var reply = client.generate(builder.build(), "model", request, shownCandidates(), text -> {});
+    assertThat(reply.productIds()).containsExactly(145L, 136L, 155L);
+    server.verify();
+  }
+
+  @Test
+  void usesBaseReminderWhenCandidateOrderDoesNotMatchShownIds() {
+    var builder = RestClient.builder().baseUrl("https://router.invalid/v1");
+    var server = MockRestServiceServer.bindTo(builder).build();
+    server
+        .expect(requestTo("https://router.invalid/v1/chat/completions"))
+        .andExpect(jsonPath("$.messages[1].content").value(not(containsString("FOCUS:"))))
+        .andExpect(
+            jsonPath("$.messages[1].content").value(not(containsString("follow-up tối đa 120 từ"))))
+        .andExpect(
+            jsonPath("$.messages[1].content")
+                .value(containsString("xác định đúng sản phẩm theo khối FOCUS (nếu có)")))
+        .andRespond(
+            withSuccess(
+                response("Levoit Core 300 đáng cân nhắc.\nIDS: 155", "stop"),
+                MediaType.TEXT_EVENT_STREAM));
+    var request =
+        new ChatRequest("vì sao nó đắt hơn 2 máy còn lại?", List.of(), List.of(145L, 136L, 155L));
+    var outOfOrder =
+        List.of(
+            new Candidate(136, "Sharp FP-J30E-A", "desc", "IN_STOCK", 2),
+            new Candidate(145, "Xiaomi 4 Compact", "desc", "IN_STOCK", 1),
+            new Candidate(155, "Levoit Core 300", "desc", "IN_STOCK", 3));
+    client.generate(builder.build(), "model", request, outOfOrder, text -> {});
+    server.verify();
   }
 
   @Test
