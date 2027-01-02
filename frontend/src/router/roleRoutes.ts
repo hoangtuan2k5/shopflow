@@ -17,6 +17,26 @@ export const roleRoutes: RoleRoute[] = [
     meta: { role: 'shop-owner', title: 'Dashboard', description: 'Sales and inventory overview.' },
   },
   {
+    path: 'shop-owner/chat-history',
+    name: 'shop-owner-chat-history',
+    component: () => import('@/views/chat/ChatHistoryView.vue'),
+    meta: {
+      role: 'shop-owner',
+      title: 'Chat history',
+      description: 'Review and export customer chatbot conversations.',
+    },
+  },
+  {
+    path: 'shop-owner/catalog-index',
+    name: 'shop-owner-catalog-index',
+    component: () => import('@/views/catalog/CatalogIndexView.vue'),
+    meta: {
+      role: 'shop-owner',
+      title: 'Vector indexing',
+      description: 'Schedule catalog vectorization and monitor indexing progress.',
+    },
+  },
+  {
     path: 'shop-owner/products',
     name: 'shop-owner-products',
     component: () => import('@/views/catalog/ProductImagesView.vue'),

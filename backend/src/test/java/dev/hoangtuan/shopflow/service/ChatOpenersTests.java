@@ -27,6 +27,22 @@ class ChatOpenersTests {
   }
 
   @Test
+  void followUpQuestionsUseCompareOpenersInsteadOfBudget() {
+    var question = "Sao mấy số 3 lại đắt hơn 2 máy còn lại dưới 3 triệu?";
+    assertThat(ChatOpeners.options(question, context(question)))
+        .noneMatch(opener -> opener.contains("ngân sách"))
+        .anyMatch(opener -> opener.contains("mẫu"));
+  }
+
+  @Test
+  void followUpUsesCompareOpenerInsteadOfBudget() {
+    var question = "Sao mấy số 3 lại đắt hơn 2 máy còn lại dưới 3 triệu?";
+    assertThat(ChatOpeners.options(question, context(question)))
+        .noneMatch(opener -> opener.contains("ngân sách"))
+        .anyMatch(opener -> opener.contains("mẫu"));
+  }
+
+  @Test
   void avoidsUsedOpenersUntilAllAreUsed() {
     String question = "Tủ lạnh";
     var options = ChatOpeners.options(question, context(question));

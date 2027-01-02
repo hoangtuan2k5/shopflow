@@ -19,6 +19,8 @@ spring:
     default-schema: shopflow
 
 shopflow:
+  catalog-index:
+    scheduler-enabled: false
   mail:
     api-key: ""
     from: ""

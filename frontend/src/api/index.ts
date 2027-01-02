@@ -72,3 +72,28 @@ export type { DashboardData, DashboardFilter, DashboardPoint } from './dashboard
 
 export { sendChatMessage } from './chat'
 export type { ChatMessage, ChatRequest } from './chat'
+
+export {
+  getChatConversations,
+  getChatConversationDetail,
+  downloadChatHistoryExport,
+} from './chatHistory'
+export type {
+  ChatConversationDetail,
+  ChatConversationPage,
+  ChatConversationSummary,
+  ChatExportFormat,
+  ChatHistoryMessage,
+} from './chatHistory'
+
+export {
+  getCatalogIndexStatus,
+  updateCatalogIndexSchedule,
+  startCatalogIndexRun,
+} from './catalogIndex'
+export type {
+  CatalogIndexRunSummary,
+  CatalogIndexScheduleRequest,
+  CatalogIndexSettings,
+  CatalogIndexStatusResponse,
+} from './catalogIndex'
